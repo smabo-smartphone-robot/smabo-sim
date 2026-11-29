@@ -10,7 +10,9 @@ client, exactly like the app does:
   * publishes ``/app/imu/data`` (sensor_msgs/Imu, frame ``imu_link``) at
     ``phone.imu_rate`` with the app's own maths: raw device-axis accelerometer
     and gyroscope plus its complementary-filter orientation
-    (``SensorService._publishImu``);
+    (``SensorService._publishImu``). With MuJoCo the samples are evenly
+    timed and stamped with when they were measured, like a phone's sensor
+    (``tick_imu``), for visual-inertial odometry on the brain;
   * publishes ``/app/gps/fix`` (sensor_msgs/NavSatFix, frame ``gps``) at
     ``phone.gps.rate``: the robot's world position turned into latitude /
     longitude around ``phone.gps.origin`` (world x = east, y = north), with
@@ -83,6 +85,9 @@ class SimPhone:
                          int(cfg.get("phone.screen.height", 256)), seed=cfg.get("sim.seed"))
         self._axes = device_axes(cfg.get("phone.camera_side", "robot_left"))
         self._rpy = [0.0, 0.0, 0.0]
+        self._imu_elapsed = 0.0          # s since the last IMU sample (tick_imu, no MuJoCo)
+        self._imu_buf: list[tuple[float, np.ndarray]] = []   # (wall time, 6 values) per MuJoCo step
+        self._imu_next: float | None = None                   # end of the next IMU period (wall)
         self._prev_pose: Pose2D | None = None
         self._prev_v = 0.0
         self.last_screen: np.ndarray | None = None
@@ -218,10 +223,45 @@ class SimPhone:
             acc_r, gyro_r = np.array([ax, ay, GRAVITY]), np.array([0.0, 0.0, wz])
         return self._axes @ acc_r, self._axes @ gyro_r
 
-    def publish_imu(self, dt: float) -> None:
+    def tick_imu(self, dt: float) -> None:
+        """Called after every physics step: publish the IMU samples now due.
+
+        With MuJoCo the samples are evenly timed like a real phone's sensor,
+        whatever the asyncio loop's timing: the accelerometer / gyro of every
+        MuJoCo step (``drain_phone_imu``) is averaged over each IMU period and
+        stamped with the end of that period. Otherwise one sample per period.
+        """
+        period = 1.0 / max(float(self.cfg.get("phone.imu_rate", 100.0)), 1e-3)
+        drain = getattr(self.engine, "drain_phone_imu", None)
+        if not (getattr(self.engine, "has_phone", False) and drain):
+            self._imu_elapsed += dt
+            if self._imu_elapsed + 1e-4 >= period:
+                elapsed, self._imu_elapsed = self._imu_elapsed, 0.0
+                self.publish_imu(elapsed)
+            return
+        now, t_end = self.wall(), self.engine.sim_time
+        buf = self._imu_buf
+        buf.extend((now - (t_end - t), v) for t, v in drain())   # simulation time -> wall clock
+        if not buf:
+            return
+        if self._imu_next is None or buf[-1][0] - self._imu_next > 1.0:   # start / resync after a stall
+            self._imu_next = buf[0][0] + period
+        while buf and buf[-1][0] >= self._imu_next - 1e-6:
+            k = 0
+            while k < len(buf) and buf[k][0] <= self._imu_next + 1e-6:
+                k += 1
+            if k:
+                mean = np.mean([v for _, v in buf[:k]], axis=0)
+                del buf[:k]
+                self.publish_imu(period, mean[:3], mean[3:], stamp=self._imu_next)
+            self._imu_next += period
+
+    def publish_imu(self, dt: float, acc: np.ndarray | None = None, gyro: np.ndarray | None = None,
+                    stamp: float | None = None) -> None:
         if dt <= 0 or dt > 1 or not self.cfg.get("phone.imu_enabled", True):
             return
-        acc, gyro = self.read_imu(dt)
+        if acc is None or gyro is None:
+            acc, gyro = self.read_imu(dt)
         r = self._rpy
         r[0] += gyro[0] * dt
         r[1] += gyro[1] * dt
@@ -231,7 +271,7 @@ class SimPhone:
         r[0] = alpha * r[0] + (1 - alpha) * math.atan2(ay, az)
         r[1] = alpha * r[1] + (1 - alpha) * math.atan2(-ax, math.hypot(ay, az))
         qx, qy, qz, qw = quaternion_from_euler(*r)
-        t = self.wall()
+        t = self.wall() if stamp is None else stamp
         sec = int(t)
         zeros = [0.0] * 9
         self.publish("/imu/data", {

@@ -29,6 +29,11 @@ _HOLD_DUTY = 0.01   # smallest speed-control output (dc_motors._HOLD_DUTY)
 _STOP_SPEED = 1e-4  # m/s; a wheel target below this means "stop" (dc_motors._STOP_SPEED)
 
 
+def trimmed(v_l: float, v_r: float, trim: float) -> tuple[float, float]:
+    """``wheel_publisher.trimmed``: measured wheel speeds with ``dc.trim`` applied."""
+    return v_l * (1.0 + trim), v_r * (1.0 - trim)
+
+
 def _with_min_duty(duty: float, min_duty: float) -> float:
     """``dc_motors._with_min_duty``: lift non-zero duties to the static-friction floor."""
     if abs(duty) <= _COAST or min_duty <= 0.0 or abs(duty) >= min_duty:
@@ -78,8 +83,10 @@ class DriveFirmware:
         v_r = linear_x + angular_z * sep / 2.0
         norm = self.full_duty_speed()
         if self._speed_control():
-            self._set_target(v_l, v_r)
+            self._set_target(v_l, v_r)   # dc.trim is applied to the measured speeds
             return
+        trim = self.cfg.get("dc.trim", 0.0)
+        v_l, v_r = v_l * (1.0 - trim), v_r * (1.0 + trim)
         self._duty = (_with_min_duty(_clamp(v_l / norm, -1.0, 1.0), min_duty),
                       _with_min_duty(_clamp(v_r / norm, -1.0, 1.0), min_duty))
 

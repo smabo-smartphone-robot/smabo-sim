@@ -84,6 +84,10 @@ class MujocoEngine(Engine):
                                   int(m.tex_nchannel[self.screen_tex]))
             self._accel = m.sensor("phone_accel").adr[0]
             self._gyro = m.sensor("phone_gyro").adr[0]
+        # the phone's accelerometer / gyro at every MuJoCo step since the last
+        # read: (simulation time, 6 values). The phone turns them into evenly
+        # timed samples whatever the asyncio loop's timing (drain_phone_imu).
+        self._imu_log: list[tuple[float, np.ndarray]] = []
         self.screen_version = 0          # bumped on every new screen image
         self._renderers: dict[str, mujoco.Renderer] = {}
         self._renderer_screen_version: dict[str, int] = {}
@@ -129,6 +133,12 @@ class MujocoEngine(Engine):
         with self.lock():
             for _ in range(n):
                 mujoco.mj_step(self.model, self.data)
+                if self.has_phone:
+                    sd = self.data.sensordata
+                    self._imu_log.append((float(self.data.time), np.concatenate(
+                        (sd[self._accel:self._accel + 3], sd[self._gyro:self._gyro + 3]))))
+            if len(self._imu_log) > 5000:        # nobody reading (e.g. no phone client)
+                del self._imu_log[:-1000]
             self._place_targets()
         self._accumulate_encoders()
 
@@ -307,11 +317,27 @@ class MujocoEngine(Engine):
             r.close()
         self._renderers.clear()
 
+    @property
+    def sim_time(self) -> float:
+        """Simulation time (s) of the current state."""
+        return float(self.data.time)
+
+    def drain_phone_imu(self) -> list[tuple[float, np.ndarray]]:
+        """The phone's IMU at every MuJoCo step since the last read:
+        [(simulation time, [ax, ay, az, gx, gy, gz])], device axes."""
+        log, self._imu_log = self._imu_log, []
+        return log
+
     def phone_imu(self) -> tuple[np.ndarray, np.ndarray]:
         """(accelerometer m/s², gyroscope rad/s) in the phone's device axes.
 
         The accelerometer reads specific force like a real phone: +9.81 along
-        the axis pointing up when at rest.
+        the axis pointing up when at rest. The values are the mean over the
+        MuJoCo steps since the previous read (the current reading when none).
         """
+        log = self.drain_phone_imu()
+        if log:
+            mean = np.mean([v for _, v in log], axis=0)
+            return mean[:3], mean[3:]
         sd = self.data.sensordata
         return sd[self._accel:self._accel + 3].copy(), sd[self._gyro:self._gyro + 3].copy()

@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from smabo_sim.world import World
+from smabo_sim.world import BUNDLED_WORLD, World
 
 
 def room(w=4.0, h=2.0):
@@ -56,3 +56,22 @@ def test_export_map_marks_walls_and_origin(tmp_path):
     text = open(yml).read()
     assert "origin: [-2.500, -1.500, 0.0]" in text
     assert "image: m.pgm" in text
+
+
+def test_appearance_plain_by_default_and_speckle_in_the_vslam_room():
+    import os
+    from smabo_sim.engines.mujoco_model import surface_assets
+    assert World.load().appearance == {"floor": "plain", "walls": "plain"}
+    assert 'mark="random"' not in surface_assets(World.load())
+    vslam = World.load(os.path.join(os.path.dirname(BUNDLED_WORLD), "room_vslam.yaml"))
+    assert vslam.appearance == {"floor": "speckle", "walls": "speckle"}
+    assert surface_assets(vslam).count('mark="random"') == 2
+    # same outlines as the bundled room, so the same Nav2 map fits
+    assert np.array_equal(vslam.segments, World.load().segments)
+
+
+def test_appearance_rejects_unknown_values():
+    with pytest.raises(ValueError):
+        World.from_dict({"appearance": {"floor": "marble"}})
+    with pytest.raises(ValueError):
+        World.from_dict({"appearance": {"ceiling": "speckle"}})

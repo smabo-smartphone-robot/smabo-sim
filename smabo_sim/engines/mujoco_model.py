@@ -181,8 +181,32 @@ def _wall(name: str, x1, y1, x2, y2, height, outward=(0.0, 0.0), thick=WALL_THIC
     length = math.hypot(x2 - x1, y2 - y1)
     yaw = math.atan2(y2 - y1, x2 - x1)
     cx, cy = (x1 + x2) / 2 + outward[0] * thick / 2, (y1 + y2) / 2 + outward[1] * thick / 2
+    # the box's local z is the wall's normal, so its big faces are the ±z faces
+    # that a 2D texture maps without stretching (appearance: speckle)
+    c, sn = math.cos(yaw), math.sin(yaw)
     return (f'<geom name={quoteattr(name)} class="obstacle" type="box" pos="{_v(cx, cy, height / 2)}" '
-            f'euler="0 0 {yaw:.6g}" size="{_v(length / 2 + thick / 2, thick / 2, height / 2)}"/>')
+            f'xyaxes="{_v(c, sn, 0, 0, 0, 1)}" size="{_v(length / 2 + thick / 2, height / 2, thick / 2)}"/>')
+
+
+def surface_assets(world: World) -> str:
+    """Floor and wall materials (``World.appearance``: plain | speckle)."""
+    look = world.appearance
+    if look.get("floor") == "speckle":
+        # 1 m tiles of random dark dots (5 % of 256² texels, ~4 mm each): features for visual SLAM
+        floor = ('<texture name="grid" type="2d" builtin="flat" rgb1="0.80 0.78 0.74" '
+                 'width="256" height="256" mark="random" random="0.05" markrgb="0.25 0.22 0.20"/>\n'
+                 '    <material name="grid" texture="grid" texrepeat="1 1" texuniform="true"/>')
+    else:
+        floor = ('<texture name="grid" type="2d" builtin="checker" rgb1="0.86 0.87 0.89" rgb2="0.80 0.81 0.84"\n'
+                 '             width="512" height="512" mark="edge" markrgb="0.7 0.7 0.72"/>\n'
+                 '    <material name="grid" texture="grid" texrepeat="1 1" texuniform="true"/>')
+    if look.get("walls") == "speckle":
+        walls = ('<texture name="obstacle" type="2d" builtin="flat" rgb1="0.62 0.68 0.76" '
+                 'width="256" height="256" mark="random" random="0.06" markrgb="0.15 0.17 0.22"/>\n'
+                 '    <material name="obstacle" texture="obstacle" texrepeat="0.4 0.4" texuniform="true"/>')
+    else:
+        walls = '<material name="obstacle" rgba="0.55 0.62 0.72 1"/>'
+    return floor + "\n    " + walls
 
 
 def world_xml(world: World) -> str:
@@ -546,10 +570,7 @@ def build_mjcf(world: World, cfg, description: Path | None) -> str:
   </visual>
   <asset>
     <texture name="sky" type="skybox" builtin="gradient" rgb1="0.93 0.94 0.96" rgb2="0.70 0.74 0.80" width="256" height="256"/>
-    <texture name="grid" type="2d" builtin="checker" rgb1="0.86 0.87 0.89" rgb2="0.80 0.81 0.84"
-             width="512" height="512" mark="edge" markrgb="0.7 0.7 0.72"/>
-    <material name="grid" texture="grid" texrepeat="1 1" texuniform="true"/>
-    <material name="obstacle" rgba="0.55 0.62 0.72 1"/>
+    {surface_assets(world)}
     {robot.assets()}
     {targets_assets(world)}
   </asset>

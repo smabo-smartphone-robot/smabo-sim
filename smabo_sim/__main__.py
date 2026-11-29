@@ -198,9 +198,14 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
                  p.x, p.y, math.degrees(p.yaw), l, r,
                  " | BLOCKED by wall" if getattr(robot.engine, "blocked", False) else "", face)
 
+    def physics_step(dt: float) -> None:
+        robot.physics_step(dt)
+        if phone is not None:
+            phone.tick_imu(dt)        # IMU samples follow the physics (see SimPhone.tick_imu)
+
     jobs = [
         link.run(),
-        _every(1.0 / cfg.get("sim.physics_rate", 100.0), robot.physics_step),
+        _every(1.0 / cfg.get("sim.physics_rate", 100.0), physics_step),
         _every(1.0 / max(cfg.get("encoder.publish_rate", 20.0), 1e-3), lambda _dt: robot.publish_wheel_vel()),
         _every(1.0 / max(cfg.get("servos.joint_states_rate", 20.0), 1e-3), lambda _dt: robot.publish_joint_states()),
         _every(1.0 / max(cfg.get("sim.lidar_rate", 10.0), 1e-3), lambda _dt: robot.publish_scan()),
@@ -211,7 +216,6 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
         jobs += [
             phone_link.run(),
             _every(1.0 / max(cfg.get("phone.screen.fps", 30.0), 1e-3), phone.update_screen),
-            _every(lambda: 1.0 / max(float(cfg.get("phone.imu_rate", 20.0)), 1e-3), phone.publish_imu),
             _every(5.0, phone.publish_config_url),
             _every(1.0 / max(cfg.get("phone.gps.rate", 1.0), 1e-3), phone.publish_gps),
         ]

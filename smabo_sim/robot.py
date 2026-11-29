@@ -30,7 +30,7 @@ import numpy as np
 from . import __version__
 from .config import Config
 from .engines import Engine
-from .firmware import DriveFirmware, ServoFirmware
+from .firmware import DriveFirmware, ServoFirmware, trimmed
 from .models import RobotModel
 from .protocol import (BRAIN_PATH, ESP32_ADVERTISE, ESP32_PREFIX, ESP32_SUBSCRIBE,
                        brain_info_warning, hello_msg)
@@ -206,8 +206,9 @@ class SimRobot:
         d_l, d_r = self.engine.read_wheel_distance()
         if not self.mode("encoder_drive") or dt <= 0:
             return
-        self.drive.update_speed(d_l / dt, d_r / dt, dt)     # firmware speed control
-        self.publish("/wheel_vel", {"left": d_l / dt, "right": d_r / dt, "dt": dt})
+        v_l, v_r = trimmed(d_l / dt, d_r / dt, self.cfg.get("dc.trim", 0.0))
+        self.drive.update_speed(v_l, v_r, dt)               # firmware speed control
+        self.publish("/wheel_vel", {"left": v_l, "right": v_r, "dt": dt})
 
     def publish_joint_states(self) -> None:
         if not self.mode("servos"):
@@ -235,7 +236,9 @@ class SimRobot:
             "angle_min": 0.0,
             "angle_max": inc * (n - 1),
             "angle_increment": inc,
-            "time_increment": scan_time / n,
+            # the simulated lidar takes the whole turn at one instant: no per-ray
+            # times (the board lists its rays in measuring order, time_increment apart)
+            "time_increment": 0.0,
             "scan_time": scan_time,
             "range_min": rmin,
             "range_max": rmax,
