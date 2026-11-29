@@ -30,6 +30,14 @@ pass through them), and they can sway sideways to test tracking::
 faces (default: toward ``start``); ``color`` is a name or ``[r, g, b]``.
 The same file is exported as a Nav2 map (``export_map``) so AMCL localises the
 simulated robot against the very walls its simulated lidar sees.
+
+``appearance`` sets how surfaces look to the phone camera (MuJoCo engine)::
+
+    appearance: {floor: speckle, walls: speckle}
+
+``plain`` (default) is the flat look; ``speckle`` scatters small dark dots over
+the surface, the kind of texture visual SLAM / visual-inertial odometry tracks
+(a plain room gives the camera almost no features to follow).
 """
 
 from __future__ import annotations
@@ -42,6 +50,7 @@ import numpy as np
 import yaml
 
 BUNDLED_WORLD = os.path.join(os.path.dirname(__file__), "worlds", "room.yaml")
+APPEARANCES = ("plain", "speckle")
 
 
 @dataclass
@@ -58,6 +67,7 @@ class World:
     start: Pose2D = field(default_factory=Pose2D)
     shapes: list = field(default_factory=list)   # raw shape dicts (3D engines extrude them)
     targets: list = field(default_factory=list)  # vision targets (normalised dicts, mutable state)
+    appearance: dict = field(default_factory=lambda: {"floor": "plain", "walls": "plain"})
 
     # ------------------------------------------------------------------ #
     # construction
@@ -81,8 +91,13 @@ class World:
         names = [t["name"] for t in targets]
         if len(set(names)) != len(names):
             raise ValueError(f"vision target names must be unique: {names}")
+        appearance = {"floor": "plain", "walls": "plain", **(d.get("appearance") or {})}
+        for k, v in appearance.items():
+            if k not in ("floor", "walls") or v not in APPEARANCES:
+                raise ValueError(f"appearance: {k}: {v!r} (floor / walls: {' | '.join(APPEARANCES)})")
         return cls(name=str(d.get("name", "world")), segments=arr, start=start,
-                   shapes=[dict(s) for s in d.get("shapes") or []], targets=targets)
+                   shapes=[dict(s) for s in d.get("shapes") or []], targets=targets,
+                   appearance=appearance)
 
     def target(self, name: str) -> dict:
         for t in self.targets:

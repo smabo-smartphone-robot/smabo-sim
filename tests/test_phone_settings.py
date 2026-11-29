@@ -29,7 +29,7 @@ def test_settings_tree_follows_the_app_schema():
     j = s.to_json()
     assert set(j) == {"brain", "http", "sensors", "voice", "speech", "face", "app"}
     assert j["http"] == {"port": 8081}
-    assert j["sensors"]["imu"] == {"enabled": True, "rate_hz": 20}
+    assert j["sensors"]["imu"] == {"enabled": True, "rate_hz": 100}
     assert j["face"]["expressions"][:3] == ["Normal", "Sleepy", "Angry"]
     assert j["speech"]["tts"] is True and j["face"]["expression"] == "Normal"
     assert j["app"]["schema"] == 1
@@ -104,6 +104,6 @@ def test_esp32_rest_has_no_phone_or_sim_keys():
             body = await (await client.get("/config")).json()
             assert not {"phone", "sim", "view"} & set(body) and "dc" in body
             await client.post("/config", json={"phone": {"imu_rate": 5}, "dc": {"max_linear": 0.2}})
-            assert cfg.get("phone.imu_rate") == 20.0 and cfg.get("dc.max_linear") == 0.2
+            assert cfg.get("phone.imu_rate") == 100.0 and cfg.get("dc.max_linear") == 0.2
             assert any("not ESP32 settings" in n for n in notices)
     asyncio.run(go())

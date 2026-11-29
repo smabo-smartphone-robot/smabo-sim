@@ -81,6 +81,7 @@ DEFAULTS: dict[str, Any] = {
         "wheel_radius": 0.030,
         "wheel_separation": 0.130,
         "min_duty": 0.0,
+        "trim": 0.0,               # straight-line trim (> 0: the robot drifts right)
         "start_duty": 0.0,         # board only (kick-start); not modelled
         "kick_ms": 150,
         "speed_control": True,     # encoder_drive: PI wheel speed control (smabo-esp32)
@@ -120,9 +121,9 @@ DEFAULTS: dict[str, Any] = {
         # port http_port), not on the ESP32's: these keys are what it maps to.
         "http_port": 8081,              # the phone's REST /config (smabo-app serves the same)
         "imu_enabled": True,
-        "imu_rate": 20.0,               # Hz, smabo-app SensorService.startImu default
+        "imu_rate": 100.0,              # Hz (visual-inertial odometry); at most sim.physics_rate
         # front camera; streamed to the brain over WebRTC like smabo-app (needs aiortc)
-        "camera": {"width": 640, "height": 480, "hfov_deg": 60.0, "fps": 10.0, "stream": True,
+        "camera": {"width": 640, "height": 480, "hfov_deg": 60.0, "fps": 20.0, "stream": True,
                    "front": True},     # only the front camera is simulated
         # GPS (/gps/fix, sensor_msgs/NavSatFix) like smabo-app's geolocator stream.
         # World x = east, y = north (ROS ENU); origin is where world (0, 0) lies.

@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from smabo_sim.config import DEFAULTS, Config
-from smabo_sim.firmware import DriveFirmware
+from smabo_sim.firmware import DriveFirmware, trimmed
 
 ESP32 = Path(__file__).resolve().parents[2] / "smabo-esp32"
 
@@ -72,7 +72,7 @@ def _signed_duty(motor) -> float:
     return sign * motor.pwm.duty() / 1023.0
 
 
-DC_KEYS = ("max_linear", "max_angular", "wheel_radius", "wheel_separation", "min_duty",
+DC_KEYS = ("max_linear", "max_angular", "wheel_radius", "wheel_separation", "min_duty", "trim",
            "start_duty", "kick_ms", "brake", "speed_control", "speed_kp", "speed_ki",
            "speed_i_max", "cmd_timeout")
 
@@ -113,3 +113,22 @@ def test_drive_matches_the_board(cmds, meas, closed_loop):
         sim.update_speed(*meas, dt)
         expected = (_signed_duty(board.left), _signed_duty(board.right))
         assert sim.duty(now) == pytest.approx(expected, abs=1.5 / 1023), f"step {k}"
+
+
+@pytest.mark.parametrize("closed_loop", [True, False], ids=["encoder_drive", "dc_drive"])
+def test_trim_matches_the_board(closed_loop):
+    cfg = Config(None)
+    cfg.update({"dc": {"kick_ms": 0, "trim": 0.04}})
+    board = _load("dc_motors").DiffDrive(cfg)
+    sim = DriveFirmware(cfg)
+    board.set_closed_loop(closed_loop)
+    sim.set_closed_loop(closed_loop)
+    board_trim = _load("wheel_publisher").trimmed
+    for k in range(20):
+        now = k * 0.05
+        board.set_cmd_vel(0.1, 0.0)
+        sim.set_cmd_vel(0.1, 0.0, now)
+        board.update_speed(*board_trim(0.06, 0.06, 0.04), 0.05)
+        sim.update_speed(*trimmed(0.06, 0.06, 0.04), 0.05)
+        assert sim.duty(now) == pytest.approx((_signed_duty(board.left), _signed_duty(board.right)),
+                                              abs=1.5 / 1023), f"step {k}"

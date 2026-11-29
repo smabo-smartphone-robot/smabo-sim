@@ -73,8 +73,11 @@ def _make_track(render: Callable[[], np.ndarray], fps: float):
             if wait > 0:
                 await asyncio.sleep(wait)
             self._next = max(self._next + self._period, time.monotonic())
+            # pts = when the scene is captured (before rendering it), like a
+            # phone camera's capture time: the brain stamps images from it
+            captured = time.monotonic()
             frame = VideoFrame.from_ndarray(render(), format="rgb24")
-            frame.pts = int((time.monotonic() - self._start) * VIDEO_CLOCK)
+            frame.pts = int((captured - self._start) * VIDEO_CLOCK)
             frame.time_base = fractions.Fraction(1, VIDEO_CLOCK)
             self.frames += 1
             return frame

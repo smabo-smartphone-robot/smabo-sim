@@ -283,3 +283,43 @@ def test_gps_publishes_a_navsatfix_like_the_app():
     n = len(sent)
     phone.publish_gps()
     assert len(sent) == n
+
+
+def test_imu_samples_follow_the_physics_steps():
+    sent = []
+    phone, engine, _ = kinematic_phone(sent)
+    for _ in range(10):                      # 10 physics steps of 10 ms -> 10 samples at 100 Hz
+        engine.step(0.01)
+        phone.tick_imu(0.01)
+    imu = [json.loads(t) for t in sent if json.loads(t)["topic"] == "/app/imu/data"]
+    assert len(imu) == 10
+
+
+def test_mujoco_imu_is_the_mean_over_physics_steps():
+    phone, engine = mujoco_phone()
+    for _ in range(30):
+        engine.step(0.01)
+    engine.drain_phone_imu()
+    engine.step(0.01)                        # 5 MuJoCo steps of 2 ms
+    log = list(engine._imu_log)
+    assert len(log) == 5
+    acc, gyro = engine.phone_imu()
+    assert acc == pytest.approx(np.mean([v[:3] for _, v in log], axis=0))
+    assert engine._imu_log == []
+
+
+def test_mujoco_imu_samples_are_evenly_timed_however_late_the_loop_is():
+    sent = []
+    cfg = Config(overrides={"sim": {"description": "none", "encoder_noise": 0.0}})
+    engine = create_engine("mujoco", World.load(), cfg)
+    clock = [1000.0]
+    phone = SimPhone(cfg, engine, sent.append, wall=lambda: clock[0])
+    for dt in [0.01, 0.03, 0.005, 0.025, 0.01, 0.04, 0.01]:   # an uneven asyncio loop
+        engine.step(dt)
+        clock[0] += dt
+        phone.tick_imu(dt)
+    stamps = [json.loads(t)["msg"]["header"]["stamp"] for t in sent if json.loads(t)["topic"] == "/app/imu/data"]
+    t = np.array([s["sec"] + s["nanosec"] * 1e-9 for s in stamps])
+    assert len(t) >= 11
+    assert np.diff(t) == pytest.approx(0.01, abs=1e-6)       # 100 Hz, evenly spaced
+    assert t[-1] <= clock[0] + 1e-6

@@ -36,7 +36,7 @@ DEFAULT_PORT = 8081
 # schema path → (simulator config key, type, default)
 FIELDS: dict[str, tuple[str, type, Any]] = {
     "sensors.imu.enabled":     ("phone.imu_enabled", bool, True),
-    "sensors.imu.rate_hz":     ("phone.imu_rate", int, 20),
+    "sensors.imu.rate_hz":     ("phone.imu_rate", int, 100),
     "sensors.gps.enabled":     ("phone.gps.enabled", bool, True),
     "sensors.camera.enabled":  ("phone.camera.stream", bool, True),
     "sensors.camera.front":    ("phone.camera.front", bool, True),
