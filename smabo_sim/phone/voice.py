@@ -1,14 +1,17 @@
 """Talking to the robot: the phone's half of the voice pipeline.
 
-smabo-app spots the wake word on the phone, then records the utterance (16 kHz
-mono PCM) until 1.5 s of silence and sends it as a WAV on ``/app/speech/audio``
-(audio_common_msgs/AudioData; over rosbridge the uint8[] is a base64 string).
-The brain transcribes it and publishes ``/speech/recognized``.
+smabo-app spots the wake word on the phone and recognizes the utterance there
+(``/app/speech/recognized``). When the user chooses to send the audio outside
+instead, it records the utterance (16 kHz mono PCM) until 1.5 s of silence and
+sends it as a WAV on ``/app/speech/audio`` (audio_common_msgs/AudioData; over
+rosbridge the uint8[] is a base64 string) for a program outside the phone to
+transcribe.
 
-The simulated phone sends the same message. The utterance comes from:
+The simulated phone sends typed text as recognized (``SimPhone.recognized``)
+and makes the audio message here. The audio comes from:
 
   * text, synthesized to speech on the host (``tts.synth_wav``): no microphone
-    needed, and it exercises the brain's real STT;
+    needed, and it exercises the transcriber's real STT;
   * the host microphone (``record_utterance``, needs ``sounddevice``), recorded
     with the app's own silence rule — the equivalent of tapping the face
     (manual trigger; wake-word spotting is not simulated);

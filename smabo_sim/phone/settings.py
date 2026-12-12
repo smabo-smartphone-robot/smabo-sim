@@ -9,12 +9,13 @@ phone_config.dart`` in smabo-app), mapped onto the simulated phone's settings
 (``phone.*`` in the simulator's config, which are not on the ESP32's REST port).
 
     {
-      "brain":   {"host": str, "port": int},                 read-only here
       "http":    {"port": int},                              read-only
       "sensors": {"imu":    {"enabled": bool, "rate_hz": int},
                   "gps":    {"enabled": bool},
-                  "camera": {"enabled": bool, "front": bool}},
-      "voice":   {"enabled": bool, "wake_word": str, "stt_locale": str},
+                  "camera": {"enabled": bool, "front": bool,
+                             "send_results": bool, "send_video": bool}},  outside
+      "voice":   {"enabled": bool, "wake_word": str, "stt_locale": str,
+                  "send_text": bool, "send_audio": bool},     outside
       "speech":  {"tts": bool, "tts_language": str, "bubble": bool, "ignore_repeated": bool},
       "face":    {"auto_hide": bool, "auto_hide_seconds": int,
                   "expression": str,          the name shown (matched ignoring case)
@@ -40,9 +41,13 @@ FIELDS: dict[str, tuple[str, type, Any]] = {
     "sensors.gps.enabled":     ("phone.gps.enabled", bool, True),
     "sensors.camera.enabled":  ("phone.camera.stream", bool, True),
     "sensors.camera.front":    ("phone.camera.front", bool, True),
+    "sensors.camera.send_results": ("phone.camera.send_results", bool, True),
+    "sensors.camera.send_video":   ("phone.camera.send_video", bool, False),
     "voice.enabled":           ("phone.voice.enabled", bool, True),
     "voice.wake_word":         ("phone.voice.wake_word", str, "smabo"),
     "voice.stt_locale":        ("phone.voice.stt_locale", str, "ja_JP"),
+    "voice.send_text":         ("phone.voice.send_text", bool, True),
+    "voice.send_audio":        ("phone.voice.send_audio", bool, False),
     "speech.tts":              ("phone.tts.enabled", bool, True),
     "speech.tts_language":     ("phone.tts.language", str, "ja-JP"),
     "speech.bubble":           ("phone.speech.bubble", bool, True),
@@ -98,11 +103,7 @@ class PhoneSettings:
         self.version = version
 
     def to_json(self) -> dict:
-        tree: dict = {
-            "brain": {"host": str(self.cfg.get("brain.host", "localhost")),
-                      "port": int(self.cfg.get("brain.port", 9090))},
-            "http": {"port": self.port},
-        }
+        tree: dict = {"http": {"port": self.port}}
         for path, (key, typ, default) in FIELDS.items():
             _set(tree, path, typ(self.cfg.get(key, default)))
         tree["face"]["expression"] = self.phone.face.expression.name
@@ -126,7 +127,7 @@ class PhoneSettings:
                     changed.add(path)
                 continue
             field = FIELDS.get(path)
-            if field is None:                      # unknown or read-only (brain, http, app, list)
+            if field is None:                      # unknown or read-only (http, app, list)
                 ignored.append(path)
                 continue
             key, typ, default = field
@@ -144,6 +145,12 @@ class PhoneSettings:
             if v != typ(self.cfg.get(key, default)):
                 _set(updates, key, v)
                 changed.add(path)
+        # like smabo-app: text and audio go outside one at a time (they share the mic)
+        voice = updates.get("phone", {}).get("voice", {})
+        if voice.get("send_text") is True:
+            voice["send_audio"] = False
+        elif voice.get("send_audio") is True:
+            voice["send_text"] = False
         if updates:
             self.cfg.update(updates)
         if changed and self.on_change:

@@ -2,7 +2,7 @@
 
 Imported by smabo_sim/protocol.py."""
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 
 ESP32_PREFIX = "/esp32"
 ESP32_ADVERTISE = (
@@ -18,24 +18,37 @@ ESP32_SUBSCRIBE = (
     ("/cmd_vel",       "geometry_msgs/msg/Twist"),
     ("/servo/command", "trajectory_msgs/msg/JointTrajectory"),
     ("/ping",          "std_msgs/msg/String"),
-    ("/brain/info",    "std_msgs/msg/String"),
+    ("/server/info",   "std_msgs/msg/String"),
 )
 
 APP_PREFIX = "/app"
 APP_ADVERTISE = (
-    ("/app/imu/data",         "sensor_msgs/msg/Imu"),
-    ("/app/gps/fix",          "sensor_msgs/msg/NavSatFix"),
-    ("/app/speech/audio",     "audio_common_msgs/msg/AudioData"),
-    ("/app/webrtc/offer",     "std_msgs/msg/String"),
-    ("/app/webrtc/app_ice",   "std_msgs/msg/String"),
-    ("/app/phone/config",     "std_msgs/msg/String"),
-    ("/app/phone/config_url", "std_msgs/msg/String"),
-    ("/app/hello",            "std_msgs/msg/String"),
+    ("/app/imu/data",          "sensor_msgs/msg/Imu"),
+    ("/app/gps/fix",           "sensor_msgs/msg/NavSatFix"),
+    ("/app/speech/audio",      "audio_common_msgs/msg/AudioData"),
+    ("/app/webrtc/offer",      "std_msgs/msg/String"),
+    ("/app/webrtc/app_ice",    "std_msgs/msg/String"),
+    ("/app/phone/config",      "std_msgs/msg/String"),
+    ("/app/phone/config_url",  "std_msgs/msg/String"),
+    ("/app/speech/recognized", "std_msgs/msg/String"),
+    ("/app/webrtc/web_offer",  "std_msgs/msg/String"),
+    ("/app/vision/config",     "std_msgs/msg/String"),
+    ("/app/vision/detections", "vision_msgs/msg/Detection2DArray"),
+    ("/app/vision/markers",    "std_msgs/msg/String"),
+    ("/app/cmd_vel",           "geometry_msgs/msg/Twist"),
+    ("/app/servo/command",     "trajectory_msgs/msg/JointTrajectory"),
+    ("/app/hello",             "std_msgs/msg/String"),
 )
 APP_SUBSCRIBE = (
-    ("/expression",    "std_msgs/msg/String"),
-    ("/look_at",       "geometry_msgs/msg/PoseStamped"),
-    ("/speech/say",    "std_msgs/msg/String"),
-    ("/webrtc/answer", "std_msgs/msg/String"),
-    ("/brain/info",    "std_msgs/msg/String"),
+    ("/expression",        "std_msgs/msg/String"),
+    ("/look_at",           "geometry_msgs/msg/PoseStamped"),
+    ("/speech/say",        "std_msgs/msg/String"),
+    ("/webrtc/answer",     "std_msgs/msg/String"),
+    ("/webrtc/preview",    "std_msgs/msg/String"),
+    ("/webrtc/web_answer", "std_msgs/msg/String"),
+    ("/webrtc/web_ice",    "std_msgs/msg/String"),
+    ("/vision/config",     "std_msgs/msg/String"),
+    ("/config",            "std_msgs/msg/String"),
+    ("/joint_states",      "sensor_msgs/msg/JointState"),
+    ("/server/info",       "std_msgs/msg/String"),
 )

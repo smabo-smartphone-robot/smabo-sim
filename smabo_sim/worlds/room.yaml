@@ -13,7 +13,7 @@ shapes:
   - {type: cylinder, x: 1.0,  y: -1.3, r: 0.12, name: pillar}
   - {type: wall,     x1: -1.0, y1: 2.5, x2: -1.0, y2: 0.9, name: partition}
 
-# Things for smabo-brain's vision modes (Vision tab), 0.9 m in front of the
+# Things for image processing to find (ArUco, QR, face, colours), 0.9 m in front of the
 # start pose, at phone-camera height (centred on the camera, which sits
 # 6.5 cm to the left at the top end of the phone). Regenerate the pictures with
 # scripts/make_vision_targets.py.

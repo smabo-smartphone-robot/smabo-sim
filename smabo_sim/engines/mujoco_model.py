@@ -1,6 +1,6 @@
 """Build the MuJoCo model (MJCF) for smabo-sim: the world plus the smabo robot.
 
-The robot mirrors smabo_description (smabo-brain-ros) for the configuration
+The robot mirrors smabo_description (smabo-ros) for the configuration
 picked by ``sim.model`` (``smabo_sim.models``: one per roadmap step): the same
 link frames, joint names, axes and limits, so joint angles mean exactly what
 they mean in the URDF / MoveIt. The full tree (``full``, i.e. ``mount:=dg01d_e
@@ -24,7 +24,7 @@ The ``phone`` model has no base: base_link is an empty frame on the floor and
 the phone stands on a small stand in front of it.
 
 Visual meshes are the smabo_description STL files when they can be found
-(``sim.description`` or a sibling smabo-brain-ros checkout); otherwise simple
+(``sim.description`` or a sibling smabo-ros checkout); otherwise simple
 primitives are drawn. Collision always uses primitives for the chassis and
 wheels (stable rolling contact) and, when available, the convex hull of each
 arm link's collision mesh.
@@ -144,8 +144,9 @@ def find_description(configured: str | None = None) -> Path | None:
         return None
     here = Path(__file__).resolve()
     candidates = [configured, os.environ.get("SMABO_DESCRIPTION"),
-                  Path.cwd() / "../smabo-brain-ros/smabo_description",
-                  here.parents[3] / "smabo-brain-ros/smabo_description"]
+                  *(base / name / "smabo_description"
+                    for base in (Path.cwd() / "..", here.parents[3])
+                    for name in ("smabo-ros", "smabo-brain-ros"))]   # (smabo-ros's earlier name)
     for c in candidates:
         if c and (Path(c) / "meshes").is_dir():
             return Path(c).resolve()
@@ -441,7 +442,7 @@ class _Robot:
         </body>
       </body>
     </body>"""
-        # standing on the floor (fixed): the brain-only steps, hand, arm
+        # standing on the floor (fixed): the phone-only steps, hand, arm
         return f"""
     <body name="base_link" pos="{_v(x, y, 0)}" euler="0 0 {yaw:.6g}">
       {self.base_contents()}

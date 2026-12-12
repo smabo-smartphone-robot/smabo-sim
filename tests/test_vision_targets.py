@@ -1,9 +1,8 @@
-"""Vision targets: pictures and balls for smabo-brain's vision modes."""
+"""Vision targets: pictures and balls for image processing to find."""
 
 import asyncio
 import math
 
-import numpy as np
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 

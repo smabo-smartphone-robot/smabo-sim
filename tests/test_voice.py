@@ -82,11 +82,22 @@ def test_wav_round_trip_and_resample():
         voice.wav_to_pcm(b"not a wav")
 
 
-# ---- utterances to /speech/audio ------------------------------------------- #
+# ---- what was said: /speech/recognized, or audio on /speech/audio ----------- #
+def test_typed_text_is_sent_as_recognized_speech():
+    sent = []
+    phone, _, _ = make_phone(sent)
+    phone.on_server_connect()
+    ops = [json.loads(s) for s in sent]
+    assert {"op": "advertise", "topic": "/app/speech/recognized", "type": "std_msgs/msg/String"} in ops
+    phone.recognized("前に進んで")
+    assert json.loads(sent[-1]) == {"op": "publish", "topic": "/app/speech/recognized",
+                                    "msg": {"data": "前に進んで"}}
+
+
 def test_utterance_is_sent_as_base64_audiodata():
     sent = []
     phone, _, _ = make_phone(sent)
-    phone.on_brain_connect()
+    phone.on_server_connect()
     ops = [json.loads(s) for s in sent]
     assert {"op": "advertise", "topic": "/app/speech/audio",
             "type": "audio_common_msgs/msg/AudioData"} in ops
@@ -161,14 +172,10 @@ def test_speech_endpoint(monkeypatch):
         sent = []
         phone, cfg, engine = make_phone(sent)
         robot = SimRobot(cfg, engine, lambda _s: None)
-        talked = []
-
-        async def fake_talk(text):
-            talked.append(text)
-        monkeypatch.setattr(phone, "talk", fake_talk)
         async with TestClient(TestServer(build_sim_app(robot, phone))) as c:
             r = await c.post("/phone/speech", json={"text": "前に進んで"})
-            assert (await r.json()) == {"ok": True, "sent": True} and talked == ["前に進んで"]
+            assert (await r.json()) == {"ok": True, "sent": True, "text": True}
+            assert json.loads(sent[-1])["topic"] == "/app/speech/recognized"
             wav = voice.pcm_to_wav(np.zeros(1600, np.int16))
             r = await c.post("/phone/speech", data=wav, headers={"Content-Type": "audio/wav"})
             assert r.status == 200 and json.loads(sent[-1])["topic"] == "/app/speech/audio"

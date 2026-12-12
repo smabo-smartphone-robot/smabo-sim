@@ -1,8 +1,9 @@
 """Simulated smartphone: smabo-app's part of the robot.
 
 smabo-sim's ``SimRobot`` replaces smabo-esp32; ``SimPhone`` replaces smabo-app,
-the phone in the robot's front holder. It connects to the brain as its own
-client, exactly like the app does:
+the phone in the robot's front holder. It connects to the server as its own
+client, as smabo-app does to the server running inside it (here the server is
+smabo_hub on a PC):
 
   * subscribes ``/expression`` (std_msgs/String, an expression name), ``/look_at``
     (geometry_msgs/PoseStamped) and ``/speech/say`` (std_msgs/String), and
@@ -12,18 +13,24 @@ client, exactly like the app does:
     and gyroscope plus its complementary-filter orientation
     (``SensorService._publishImu``). With MuJoCo the samples are evenly
     timed and stamped with when they were measured, like a phone's sensor
-    (``tick_imu``), for visual-inertial odometry on the brain;
+    (``tick_imu``), for visual-inertial odometry in a program outside the phone;
   * publishes ``/app/gps/fix`` (sensor_msgs/NavSatFix, frame ``gps``) at
     ``phone.gps.rate``: the robot's world position turned into latitude /
     longitude around ``phone.gps.origin`` (world x = east, y = north), with
     noise of the reported ``accuracy`` (``RosMessages.navSatFix``);
-  * reads ``/speech/say`` aloud with the host's synthesizer (``tts.Speaker``)
-    and sends utterances on ``/app/speech/audio`` like the app's voice capture
-    (``voice``): typed text synthesized to speech, or the host microphone;
-  * streams what the phone's front camera sees (MuJoCo engine) to the brain
-    over WebRTC, like the app (``webrtc.CameraStreamer``): the brain's
-    webrtc_camera node turns it into ``/camera/image_raw`` for vision. The same
-    camera is also viewable on smabo-sim's HTTP page.
+  * reads ``/speech/say`` aloud with the host's synthesizer (``tts.Speaker``);
+  * sends what was said like the app: typed text as recognized speech on
+    ``/app/speech/recognized`` (the app recognizes on the phone), the host
+    microphone as audio on ``/app/speech/audio`` (``voice``) for a program
+    outside the phone to transcribe;
+  * streams what the phone's front camera sees (MuJoCo engine) over WebRTC,
+    like the app: to every smabo-web that shows it (``webrtc.WebPreviews``),
+    and to a program outside the phone while one is connected and
+    ``sensors.camera.send_video`` is on (``webrtc.CameraStreamer``; smabo-ros's
+    webrtc_camera_node turns it into ``/camera/image_raw``). The same camera
+    is also viewable on smabo-sim's HTTP page.
+
+Not simulated: the app's image processing (``/vision/*``) and its wake word.
 
 The phone's axes follow the device convention: z out of the screen (forward),
 y toward the end with the front camera (``phone.camera_side``).
@@ -41,12 +48,13 @@ from typing import Callable
 import numpy as np
 
 from .. import __version__
-from ..protocol import APP_ADVERTISE, APP_PREFIX, APP_SUBSCRIBE, BRAIN_PATH, brain_info_warning, hello_msg
+from ..protocol import (APP_ADVERTISE, APP_PREFIX, APP_SUBSCRIBE, SERVER_PATH, hello_msg,
+                        server_info, server_info_warning)
 from ..world import Pose2D
 from . import voice
 from .face import Face
 from .tts import Speaker, synth_wav
-from .webrtc import CameraStreamer
+from .webrtc import CameraStreamer, WebPreviews
 
 log = logging.getLogger(__name__)
 
@@ -73,7 +81,7 @@ def device_axes(camera_side: str) -> np.ndarray:
 
 
 class SimPhone:
-    """Owns the face and the phone sensors; talks to the brain through ``send``."""
+    """Owns the face and the phone sensors; talks to the server through ``send``."""
 
     def __init__(self, cfg, engine, send: Callable[[str], None],
                  wall: Callable[[], float] = time.time) -> None:
@@ -93,36 +101,38 @@ class SimPhone:
         self.last_screen: np.ndarray | None = None
         self._rng = np.random.default_rng(cfg.get("sim.seed"))
         self.speaker = Speaker(cfg)
-        self.utterances_sent = 0
-        self.camera: CameraStreamer | None = None
+        self.camera: CameraStreamer | None = None        # to the program outside
+        self.previews: WebPreviews | None = None          # to each smabo-web
+        self.ext_connected = False                        # /server/info "ext"
         self.config_url = ""                  # our REST /config, announced on /app/phone/config_url
         self.settings_json: Callable[[], dict] | None = None   # set by PhoneSettings' owner
         self._last_said = ""
         self._protocol_warning: str | None = None
         if getattr(engine, "has_phone", False):
-            cam = CameraStreamer(lambda: self.engine.render_phone_camera(),   # engine changes with the model
-                                 self.publish,
-                                 fps=float(cfg.get("phone.camera.fps", 10.0)))
+            render = lambda: self.engine.render_phone_camera()    # noqa: E731 (engine changes with the model)
+            fps = float(cfg.get("phone.camera.fps", 10.0))
+            cam = CameraStreamer(render, self.publish, fps=fps)
             if cam.available:
                 self.camera = cam
+                self.previews = WebPreviews(render, self.publish, fps=fps,
+                                            enabled=lambda: bool(self.cfg.get("phone.camera.stream", True)))
             else:
-                log.warning("aiortc is not installed: the phone camera is not streamed to the brain "
+                log.warning("aiortc is not installed: the phone camera is not streamed "
                             "(pip install 'smabo-sim[webrtc]'); it is still on the /phone page")
 
     # ------------------------------------------------------------------ #
     # connection
     # ------------------------------------------------------------------ #
     def ws_path(self) -> str:
-        return BRAIN_PATH
+        return self.cfg.get("server.path") or SERVER_PATH
 
-    def on_brain_connect(self) -> None:
+    def on_server_connect(self) -> None:
+        self.ext_connected = False                # until /server/info says otherwise
+        self.apply_camera_route()
         for topic, typ in APP_ADVERTISE:
             self._frame({"op": "advertise", "topic": topic, "type": typ})
         for topic, typ in APP_SUBSCRIBE:
             self._frame({"op": "subscribe", "topic": topic, "type": typ})
-        if self.camera is not None and self.cfg.get("phone.camera.stream", True):
-            # like the app after (re)connecting: offer the camera to the brain
-            asyncio.ensure_future(self.camera.start())
         self.publish_config_url()
         self.publish_settings()
         self.publish("/hello", hello_msg(SIM_APP_CLIENT, __version__))
@@ -140,11 +150,20 @@ class SimPhone:
         if self.settings_json is not None:
             self.publish("/phone/config", {"data": json.dumps(self.settings_json())})
 
-    def set_camera(self, on: bool) -> None:
-        """Start / stop streaming the front camera (sensors.camera.enabled)."""
+    def apply_camera_route(self) -> None:
+        """Like smabo-app: the camera goes outside only while a program outside
+        is connected and ``sensors.camera.send_video`` is on; turning the camera
+        off also ends the smabo-web previews (they ask again later)."""
+        on = bool(self.cfg.get("phone.camera.stream", True))
+        if self.previews is not None and not on:
+            asyncio.ensure_future(self.previews.close())
         if self.camera is None:
             return
-        asyncio.ensure_future(self.camera.start() if on else self.camera.close())
+        want = on and self.ext_connected and bool(self.cfg.get("phone.camera.send_video", False))
+        if want and self.camera.state == "idle":
+            asyncio.ensure_future(self.camera.start())
+        elif not want and self.camera.state != "idle":
+            asyncio.ensure_future(self.camera.close())
 
     def publish(self, topic: str, msg: dict) -> None:
         """Publish as the app (``/app`` source prefix)."""
@@ -162,11 +181,15 @@ class SimPhone:
             self.handle(data.get("topic"), data.get("msg") or {})
 
     def handle(self, topic: str | None, msg: dict) -> None:
-        if topic == "/brain/info":
-            warning = brain_info_warning(msg, SIM_APP_CLIENT)
+        if topic == "/server/info":
+            warning = server_info_warning(msg, SIM_APP_CLIENT)
             if warning and warning != self._protocol_warning:
                 log.warning(warning)
             self._protocol_warning = warning
+            ext = server_info(msg).get("ext") is True
+            if ext != self.ext_connected:
+                self.ext_connected = ext
+                self.apply_camera_route()
             return
         if topic == "/expression":
             name = msg.get("data")
@@ -192,6 +215,12 @@ class SimPhone:
             self.speaker.speak(text)            # app: if (settings.ttsEnabled) tts.speak(text)
         elif topic == "/webrtc/answer" and self.camera is not None:
             asyncio.ensure_future(self.camera.handle_answer(msg))
+        elif topic == "/webrtc/preview" and self.previews is not None:
+            asyncio.ensure_future(self.previews.handle_preview(msg))
+        elif topic == "/webrtc/web_answer" and self.previews is not None:
+            asyncio.ensure_future(self.previews.handle_answer(msg))
+        elif topic == "/webrtc/web_ice" and self.previews is not None:
+            asyncio.ensure_future(self.previews.handle_ice(msg))
 
     # ------------------------------------------------------------------ #
     # periodic work
@@ -318,20 +347,27 @@ class SimPhone:
         })
 
     # ------------------------------------------------------------------ #
-    # voice input (the app's wake → record → /speech/audio)
+    # voice input (the app: wake word → recognize on the phone → /speech/recognized)
     # ------------------------------------------------------------------ #
-    def send_utterance(self, wav: bytes) -> None:
-        """Send one recorded utterance (WAV bytes) to the brain for STT."""
+    def recognized(self, text: str) -> None:
+        """What the phone recognized after the wake word: ``text`` as is."""
         if not self.cfg.get("phone.voice.enabled", True):
             raise RuntimeError("voice input is disabled (phone.voice.enabled)")
-        wav = voice.resample_wav(wav, voice.SAMPLE_RATE)      # brain expects 16 kHz mono
+        self.publish("/speech/recognized", {"data": text})
+        log.info("voice: recognized %r", text)
+
+    def send_utterance(self, wav: bytes) -> None:
+        """Send one recorded utterance (WAV bytes) as audio, for a program
+        outside the phone to transcribe (the app's "send audio outside")."""
+        if not self.cfg.get("phone.voice.enabled", True):
+            raise RuntimeError("voice input is disabled (phone.voice.enabled)")
+        wav = voice.resample_wav(wav, voice.SAMPLE_RATE)      # 16 kHz mono, like the app
         self.publish("/speech/audio", voice.audio_msg(wav))
-        self.utterances_sent += 1
-        log.info("voice: sent %.1f s of audio to the brain",
-                 (len(wav) - 44) / 2 / voice.SAMPLE_RATE)
+        log.info("voice: sent %.1f s of audio", (len(wav) - 44) / 2 / voice.SAMPLE_RATE)
 
     async def talk(self, text: str) -> None:
-        """Say ``text`` to the robot: synthesize it and send it as an utterance."""
+        """Say ``text`` to the robot as audio: synthesize it and send it like a
+        recording (to exercise a transcriber outside the phone)."""
         wav = await asyncio.get_running_loop().run_in_executor(None, synth_wav, text, self.cfg)
         if wav is None:
             raise RuntimeError("no speech synthesizer (macOS 'say' or espeak-ng) to turn text into audio")

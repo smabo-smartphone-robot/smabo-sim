@@ -44,7 +44,7 @@ class Engine(ABC):
 
     @abstractmethod
     def pose(self) -> Pose2D:
-        """Ground-truth pose in the map frame (not visible to the brain)."""
+        """Ground-truth pose in the map frame (not visible over the protocol)."""
 
     @abstractmethod
     def read_wheel_distance(self) -> tuple[float, float]:

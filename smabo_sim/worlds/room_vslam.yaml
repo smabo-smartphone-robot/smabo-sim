@@ -1,5 +1,5 @@
 # The bundled room (room.yaml) with textured floor and walls, for visual SLAM /
-# visual-inertial odometry on the brain (OpenVINS): the plain room gives the
+# visual-inertial odometry (e.g. OpenVINS in a ROS 2 program): the plain room gives the
 # phone camera almost no features. The walls go up to a 2.4 m ceiling height
 # so the camera sees wall above the horizon, not the sky. Same outlines as
 # room.yaml, so the same Nav2 map fits.
@@ -15,7 +15,7 @@ shapes:
   - {type: cylinder, x: 1.0,  y: -1.3, r: 0.12, name: pillar}
   - {type: wall,     x1: -1.0, y1: 2.5, x2: -1.0, y2: 0.9, name: partition, height: 2.0}
 
-# Things for smabo-brain's vision modes (Vision tab), 0.9 m in front of the
+# Things for image processing to find (ArUco, QR, face, colours), 0.9 m in front of the
 # start pose, at phone-camera height (centred on the camera, which sits
 # 6.5 cm to the left at the top end of the phone). Regenerate the pictures with
 # scripts/make_vision_targets.py.
