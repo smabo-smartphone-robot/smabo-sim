@@ -1,38 +1,25 @@
-"""WebSocket client to the brain (smabo-brain or smabo-brain-ros), auto-reconnecting.
+"""WebSocket client to the server (smabo-app, or smabo_hub on a PC), auto-reconnecting.
 
-Equivalent of ``smabo-esp32/ws_client.py``: connect out to
-``ws://<brain.host>:<brain.port><path>``, call ``on_connect`` after every
+Equivalent of ``smabo-esp32/server_link.py``: connect out to
+``ws://<server.host>:<server.port><path>``, call ``on_connect`` after every
 (re)connect, retry every 3 s.
-
-With ``credentials`` (pairing.py) the first frame is the token or an invite
-code, and ``on_connect`` runs only once the brain has accepted it. A brain
-without pairing (the default) says so at once; smabo-brain-ros does not
-answer that frame, and after ``AUTH_REPLY_TIMEOUT`` the link goes on as before.
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-from typing import TYPE_CHECKING, Callable
+from typing import Callable
 
 import aiohttp
 
-if TYPE_CHECKING:
-    from .pairing import Credentials
-
 log = logging.getLogger("smabo_sim.link")
 
-AUTH_REPLY_TIMEOUT = 2.0
 
-
-class BrainLink:
+class ServerLink:
     def __init__(self, url: Callable[[], str], on_message: Callable[[str], None],
-                 on_connect: Callable[[], None], retry: float = 3.0,
-                 credentials: "Credentials | None" = None) -> None:
+                 on_connect: Callable[[], None], retry: float = 3.0) -> None:
         self._url = url
-        self.credentials = credentials
         self._on_message = on_message
         self._on_connect = on_connect
         self._retry = retry
@@ -47,7 +34,7 @@ class BrainLink:
         try:
             self._queue.put_nowait(text)
         except asyncio.QueueFull:
-            pass  # brain is not keeping up; drop like a lossy radio link
+            pass  # the server is not keeping up; drop like a lossy radio link
 
     def restart(self) -> None:
         """Drop the current connection so the next attempt uses new settings."""
@@ -58,14 +45,10 @@ class BrainLink:
         async with aiohttp.ClientSession() as session:
             while True:
                 url = self._url()
-                refused = False
                 try:
                     async with session.ws_connect(url, heartbeat=20, max_msg_size=0) as ws:
                         self._ws = ws
-                        if await self._authenticate(ws):
-                            await self._serve(ws, url)
-                        else:
-                            refused = True
+                        await self._serve(ws, url)
                 except (aiohttp.ClientError, OSError, asyncio.TimeoutError) as e:
                     log.warning("cannot reach %s (%s)", url, e.__class__.__name__)
                 finally:
@@ -75,8 +58,7 @@ class BrainLink:
                     self._ws = None
                     while not self._queue.empty():
                         self._queue.get_nowait()
-                # a refused token stays refused until someone pairs this device again
-                await asyncio.sleep(max(self._retry, 15.0) if refused else self._retry)
+                await asyncio.sleep(self._retry)
 
     async def _serve(self, ws: aiohttp.ClientWebSocketResponse, url: str) -> None:
         self.connected = True
@@ -86,44 +68,11 @@ class BrainLink:
         try:
             async for msg in ws:
                 if msg.type == aiohttp.WSMsgType.TEXT:
-                    if not self._auth_reply(msg.data):
-                        self._on_message(msg.data)
+                    self._on_message(msg.data)
                 elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
                     break
         finally:
             writer.cancel()
-
-    def _auth_reply(self, text: str) -> bool:
-        """Handle an auth / pair answer (also the refusal an unpaired device gets later)."""
-        if self.credentials is None or '"op"' not in text:
-            return False
-        try:
-            frame = json.loads(text)
-        except ValueError:
-            return False
-        return isinstance(frame, dict) and self.credentials.handle_reply(frame) is not None
-
-    async def _authenticate(self, ws: aiohttp.ClientWebSocketResponse) -> bool:
-        """Send the token or invite; False when the brain refused it."""
-        first = self.credentials.first_frame() if self.credentials else None
-        if first is None:
-            return True
-        await ws.send_str(json.dumps(first))
-        try:
-            msg = await ws.receive(timeout=AUTH_REPLY_TIMEOUT)
-        except asyncio.TimeoutError:
-            return True                      # smabo-brain-ros says nothing
-        if msg.type != aiohttp.WSMsgType.TEXT:
-            return False
-        try:
-            frame = json.loads(msg.data)
-        except ValueError:
-            frame = None
-        ok = self.credentials.handle_reply(frame) if isinstance(frame, dict) else None
-        if ok is None:
-            self._on_message(msg.data)       # not an answer: an old brain talking already
-            return True
-        return ok
 
     async def _writer(self, ws: aiohttp.ClientWebSocketResponse) -> None:
         while True:

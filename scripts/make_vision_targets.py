@@ -1,14 +1,14 @@
-"""Generate the picture targets for smabo-brain's vision modes.
+"""Generate the picture targets for image processing (ArUco, QR, face).
 
     python scripts/make_vision_targets.py [-o smabo_sim/worlds/targets]
 
 Writes PNGs that a world's ``targets`` can show (``image: targets/<file>``):
 
-  aruco_4x4_50_<id>.png   ArUco markers (DICT_4X4_50, the brain's default), ids 0-3
+  aruco_4x4_50_<id>.png   ArUco markers (DICT_4X4_50, smabo-app's default), ids 0-3
   qr_smabo.png            a QR code reading "smabo"
   face.png                a drawn face that OpenCV's Haar frontal-face cascade finds
 
-Needs OpenCV (``pip install opencv-python-headless``; smabo-brain's venv has it).
+Needs OpenCV (``pip install opencv-python-headless``).
 The simulator itself only reads the PNGs, so it does not need OpenCV. Markers
 get a white quiet zone so the detector finds their outline.
 """

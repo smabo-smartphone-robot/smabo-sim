@@ -16,7 +16,7 @@ Any shape may also give ``height`` (m) for 3D engines such as MuJoCo
 Only the outline of each shape matters: the LD06 sees a single horizontal
 plane, so the world is exactly what it can hit at its mounting height.
 
-``targets`` are things for smabo-brain's vision modes to find in the phone
+``targets`` are things for image processing to find in the phone
 camera (MuJoCo engine): pictures on a post (ArUco markers, QR codes, a face)
 and coloured balls / boxes. They are not obstacles (the lidar and the robot
 pass through them), and they can sway sideways to test tracking::

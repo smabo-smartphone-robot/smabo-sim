@@ -1,21 +1,32 @@
-"""Stream the simulated phone camera to the brain over WebRTC, like smabo-app.
+"""Stream the simulated phone camera over WebRTC, like smabo-app.
 
-smabo-app (``services/webrtc_service.dart``) sends its camera to the brain as
-a WebRTC video track; the brain (``brain.webrtc_hub`` in smabo-brain, wrapped by
-``webrtc_camera_node`` in smabo-brain-ros) answers, pulls frames for vision and
-republishes them as ``/camera/image_raw``. This module is the same sending
-peer, with the MuJoCo phone camera as the video source:
+smabo-app (``services/webrtc_service.dart``) is the camera peer itself and
+sends its camera as a WebRTC video track; all signalling rides the server.
+This module is the same sending peer, with the MuJoCo phone camera as the
+video source:
 
-    sim → /app/webrtc/offer   {data: '{"sdp": ..., "type": "offer"}'}
-    brain → /webrtc/answer    {data: '{"sdp": ..., "type": "answer"}'}
+  * to smabo-web (``WebPreviews``, one connection per browser tab, keyed by
+    its ``peer`` id)::
+
+        web → /webrtc/preview      {data: '{"on": true, "peer": ...}'}
+        sim → /app/webrtc/web_offer {data: '{"sdp": ..., "type": "offer", "peer": ...}'}
+        web → /webrtc/web_answer   {data: '{"sdp": ..., "type": "answer", "peer": ...}'}
+        web → /webrtc/web_ice      {data: '{"candidate": ..., "peer": ...}'}
+
+  * to a program outside the phone (``CameraStreamer``; smabo-ros's
+    webrtc_camera_node turns it into ``/camera/image_raw``), only while one is
+    connected and the video is chosen to be sent outside::
+
+        sim → /app/webrtc/offer    {data: '{"sdp": ..., "type": "offer"}'}
+        ext → /webrtc/answer       {data: '{"sdp": ..., "type": "answer"}'}
 
 aiortc gathers ICE while setting the local description, so our candidates go
-inside the offer SDP and nothing is trickled (the app trickles; the brain
-accepts both). The brain's candidates arrive inside the answer.
+inside the offer SDP and nothing is trickled (smabo-app waits for gathering
+too).
 
-If the connection drops (e.g. ICE consent expires), a new offer follows after
-``RETRY_DELAY``; an offer nobody answers (brain restarting) is repeated after
-``ANSWER_TIMEOUT``.
+If the connection to the program outside drops (e.g. ICE consent expires), a
+new offer follows after ``RETRY_DELAY``; an offer nobody answers is repeated
+after ``ANSWER_TIMEOUT``.
 
 aiortc is optional (``pip install 'smabo-sim[webrtc]'``); without it the camera
 is still viewable over smabo-sim's HTTP page.
@@ -36,7 +47,7 @@ log = logging.getLogger(__name__)
 
 VIDEO_CLOCK = 90000
 RETRY_DELAY = 1.0   # s before re-offering after the connection failed or closed
-ANSWER_TIMEOUT = 10.0   # s to wait for the brain's answer before offering again
+ANSWER_TIMEOUT = 10.0   # s to wait for an answer before offering again
 
 
 def have_aiortc() -> bool:
@@ -74,7 +85,7 @@ def _make_track(render: Callable[[], np.ndarray], fps: float):
                 await asyncio.sleep(wait)
             self._next = max(self._next + self._period, time.monotonic())
             # pts = when the scene is captured (before rendering it), like a
-            # phone camera's capture time: the brain stamps images from it
+            # phone camera's capture time: the receiver stamps images from it
             captured = time.monotonic()
             frame = VideoFrame.from_ndarray(render(), format="rgb24")
             frame.pts = int((captured - self._start) * VIDEO_CLOCK)
@@ -86,7 +97,7 @@ def _make_track(render: Callable[[], np.ndarray], fps: float):
 
 
 class CameraStreamer:
-    """One send-only peer connection to the brain, re-offered when it drops.
+    """One send-only peer connection to the program outside, re-offered when it drops.
 
     Parameters
     ----------
@@ -95,7 +106,7 @@ class CameraStreamer:
     publish : callable(topic, msg)
         Publishes a rosbridge message as the app (``/app`` prefix added here).
     fps : float
-        Camera frame rate (the brain throttles vision with ``capture_fps``).
+        Camera frame rate.
     """
 
     def __init__(self, render: Callable[[], np.ndarray], publish: Callable[[str, dict], None],
@@ -123,7 +134,7 @@ class CameraStreamer:
         from aiortc import RTCConfiguration, RTCPeerConnection
 
         await self.close()
-        # like smabo-app: no STUN/TURN, the brain is on the local network. (With
+        # like smabo-app: no STUN/TURN, the peer is on the local network. (With
         # aiortc's default Google STUN the pair can end up hair-pinning through
         # the router's public address, and ICE consent then expires.)
         pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
@@ -145,11 +156,11 @@ class CameraStreamer:
         self.state = "offered"
         self._publish("/webrtc/offer", {"data": json.dumps(
             {"sdp": pc.localDescription.sdp, "type": pc.localDescription.type})})
-        log.info("WebRTC camera: offer sent to brain")
+        log.info("WebRTC camera: offer sent outside")
 
         def unanswered() -> None:
             if pc is self._pc and pc.signalingState == "have-local-offer":
-                log.info("WebRTC camera: no answer from brain, offering again")
+                log.info("WebRTC camera: no answer, offering again")
                 self._schedule_retry(0.0)
 
         asyncio.get_running_loop().call_later(ANSWER_TIMEOUT, unanswered)
@@ -186,3 +197,103 @@ class CameraStreamer:
             await pc.close()
         self.state = "idle"
 
+
+
+class WebPreviews:
+    """The camera to each smabo-web that shows it, one peer connection per ``peer`` id.
+
+    Parameters
+    ----------
+    render, publish, fps :
+        As for ``CameraStreamer``.
+    enabled : callable() -> bool
+        Whether the camera is on (the "camera" switch). Off: requests are
+        ignored, like smabo-app with its camera closed (smabo-web asks again).
+    """
+
+    def __init__(self, render: Callable[[], np.ndarray], publish: Callable[[str, dict], None],
+                 fps: float = 15.0, enabled: Callable[[], bool] = lambda: True) -> None:
+        self._render = render
+        self._publish = publish
+        self._fps = fps
+        self._enabled = enabled
+        self._pcs: dict[str, object] = {}
+
+    @property
+    def available(self) -> bool:
+        return have_aiortc()
+
+    @property
+    def count(self) -> int:
+        return len(self._pcs)
+
+    @staticmethod
+    def _data(msg: dict) -> dict | None:
+        try:
+            d = json.loads((msg or {}).get("data") or "{}")
+        except (TypeError, ValueError):
+            return None
+        return d if isinstance(d, dict) else None
+
+    async def handle_preview(self, msg: dict) -> None:
+        d = self._data(msg)
+        peer = d.get("peer") if d else None
+        if not isinstance(peer, str):
+            return
+        old = self._pcs.pop(peer, None)
+        if old is not None:
+            await old.close()
+        if d.get("on") is not True or not self.available or not self._enabled():
+            return
+        from aiortc import RTCConfiguration, RTCPeerConnection
+
+        pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+        self._pcs[peer] = pc
+        pc.addTrack(_make_track(self._render, self._fps))
+
+        @pc.on("connectionstatechange")
+        async def _on_state() -> None:
+            if pc.connectionState in ("failed", "closed") and self._pcs.get(peer) is pc:
+                del self._pcs[peer]
+                await pc.close()
+
+        offer = await pc.createOffer()
+        await pc.setLocalDescription(offer)            # gathers ICE into the SDP
+        if self._pcs.get(peer) is not pc:
+            return                                     # superseded meanwhile
+        self._publish("/webrtc/web_offer", {"data": json.dumps(
+            {"sdp": pc.localDescription.sdp, "type": pc.localDescription.type, "peer": peer})})
+        log.info("WebRTC camera: offer sent to smabo-web (%s)", peer)
+
+    async def handle_answer(self, msg: dict) -> None:
+        d = self._data(msg)
+        pc = self._pcs.get(d.get("peer")) if d else None
+        if pc is None or pc.signalingState != "have-local-offer":
+            return
+        from aiortc import RTCSessionDescription
+
+        try:
+            await pc.setRemoteDescription(RTCSessionDescription(d["sdp"], d["type"]))
+        except Exception as e:
+            log.warning("WebRTC camera: bad answer from smabo-web (%s)", e)
+
+    async def handle_ice(self, msg: dict) -> None:
+        d = self._data(msg)
+        pc = self._pcs.get(d.get("peer")) if d else None
+        cand = d.get("candidate") if d else None
+        if pc is None or not isinstance(cand, str) or not cand.strip():
+            return
+        from aiortc.sdp import candidate_from_sdp
+
+        try:
+            c = candidate_from_sdp(cand.split(":", 1)[1] if cand.startswith("candidate:") else cand)
+            c.sdpMid = d.get("sdpMid")
+            c.sdpMLineIndex = d.get("sdpMLineIndex")
+            await pc.addIceCandidate(c)
+        except Exception as e:
+            log.debug("WebRTC camera: ICE candidate from smabo-web ignored (%s)", e)
+
+    async def close(self) -> None:
+        pcs, self._pcs = list(self._pcs.values()), {}
+        for pc in pcs:
+            await pc.close()

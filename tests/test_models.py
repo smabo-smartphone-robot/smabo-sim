@@ -93,7 +93,7 @@ def test_mujoco_neck_turns_the_base_and_hands_move():
     assert q[e.model.joint("right_hand").qposadr[0]] == pytest.approx(-1.0, abs=0.05)
 
 
-def test_apply_model_updates_config_and_tells_the_brain():
+def test_apply_model_updates_config_and_tells_the_server():
     sent = []
     cfg = Config(overrides={"sim": QUIET})
     robot = SimRobot(cfg, create_engine("kinematic", World.load(), cfg), sent.append)

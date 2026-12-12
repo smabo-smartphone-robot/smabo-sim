@@ -16,9 +16,12 @@ The phone (smabo-app's part):
     GET  /phone/screen.png   → the face currently on the phone screen
     GET  /phone/camera.jpg   → one frame from the phone's front camera (MuJoCo)
     GET  /phone/camera.mjpg  → the front camera as an MJPEG stream (MuJoCo)
-    POST /phone/speech       → talk to the robot (sent on /app/speech/audio for STT):
-                               {"text": "..."} synthesized to speech, {"listen": true}
-                               records the host microphone, or a raw audio/wav body
+    POST /phone/speech       → talk to the robot: {"text": "..."} is what the phone
+                               recognized (sent on /app/speech/recognized, like
+                               smabo-app's on-device recognition); {"listen": true}
+                               records the host microphone, or a raw audio/wav body,
+                               sent on /app/speech/audio for a program outside the
+                               phone to transcribe
 
 The simulation itself, in a browser (no ``--viewer`` window needed; see view.py):
 
@@ -26,13 +29,8 @@ The simulation itself, in a browser (no ``--viewer`` window needed; see view.py)
     GET  /view               → page with the 3D view (drag to orbit, wheel to zoom)
 
 smabo-web finds the REST API by itself (the simulator announces it on
-/esp32/config_url, like the board does).
-
-Pairing (pairing.py): while the device is not paired, both REST APIs answer
-anyone, with CORS, and take an invite code as ``{"brain": {"invite": CODE}}``
-in POST /config. Once paired they answer only requests carrying the brain's
-relay key (``X-Smabo-Relay-Key``; smabo-web's settings come through the
-brain's /devices relay) and send no CORS headers.
+/esp32/config_url, like the board does). Both REST APIs answer anyone, with
+CORS, like the board and smabo-app.
 """
 
 from __future__ import annotations
@@ -44,7 +42,6 @@ import time
 
 from aiohttp import web
 
-from .pairing import RELAY_KEY_HEADER, Credentials
 from .robot import SimRobot
 from .view import add_view_routes
 
@@ -53,20 +50,6 @@ _CORS = {
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
 }
-
-def _take_invite(patch: dict) -> str | None:
-    """Remove ``brain.invite`` from a config patch and return it."""
-    brain = patch.get("brain")
-    if not isinstance(brain, dict) or "invite" not in brain:
-        return None
-    brain = dict(brain)
-    code = brain.pop("invite")
-    if brain:
-        patch["brain"] = brain
-    else:
-        del patch["brain"]
-    return code if isinstance(code, str) and code.strip() else None
-
 
 class _BadJson(Exception):
     pass
@@ -94,7 +77,7 @@ setInterval(()=>{s.src='/phone/screen.png?'+Date.now()},100);
 const note=document.getElementById('voice');
 async function speech(body,label){note.textContent=label;
  try{const r=await fetch('/phone/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- const j=await r.json();note.textContent=j.ok?(j.sent?'Sent to the brain (/speech/recognized shows in smabo-web)':'Nothing was said'):'Error: '+j.error;}
+ const j=await r.json();note.textContent=j.ok?(j.sent?(j.text?'Sent as recognized speech (shows in smabo-web)':'Sent as audio (/speech/audio)'):'Nothing was said'):'Error: '+j.error;}
  catch(e){note.textContent='Error: '+e;}}
 document.getElementById('talk').onsubmit=e=>{e.preventDefault();const t=document.getElementById('text');
  if(t.value.trim())speech({text:t.value},'Synthesizing…');};
@@ -102,19 +85,12 @@ document.getElementById('mic').onclick=()=>speech({listen:true},'Listening… (s
 </script></body></html>"""
 
 
-def _with_cors(creds: Credentials | None = None) -> web.Application:
-    """An app answering like the ESP32 does: CORS on everything, JSON errors.
-
-    Once ``creds`` is paired: only the brain (with the relay key), no CORS.
-    """
+def _with_cors() -> web.Application:
+    """An app answering like the ESP32 does: CORS on everything, JSON errors."""
     @web.middleware
     async def cors(request: web.Request, handler):
-        locked = creds is not None and creds.locked
-        if locked and not creds.relay_allowed(request.headers.get(RELAY_KEY_HEADER)):
-            return web.json_response({"error": "relay_key",
-                                      "message": "Paired: settings go through the brain"}, status=401)
         if request.method == "OPTIONS":
-            return web.Response(status=204, headers={} if locked else _CORS)
+            return web.Response(status=204, headers=_CORS)
         try:
             resp = await handler(request)
         except _BadJson:
@@ -123,15 +99,14 @@ def _with_cors(creds: Credentials | None = None) -> web.Application:
             resp = web.json_response({"error": "not found"}, status=404)
         except web.HTTPMethodNotAllowed:
             resp = web.json_response({"error": "not found"}, status=404)   # ESP32 answers 404 too
-        if not resp.prepared and not locked:  # streams set their headers themselves
+        if not resp.prepared:  # streams set their headers themselves
             resp.headers.update(_CORS)
         return resp
 
     return web.Application(middlewares=[cors])
 
 
-def build_app(robot: SimRobot, creds: Credentials | None = None,
-              on_invite=None) -> web.Application:
+def build_app(robot: SimRobot) -> web.Application:
     """The REST config API: exactly the ESP32's endpoints."""
     async def _body(request: web.Request) -> dict:
         try:
@@ -143,16 +118,10 @@ def build_app(robot: SimRobot, creds: Credentials | None = None,
         return data
 
     async def get_config(_request: web.Request) -> web.Response:
-        data = robot.config_json()
-        if creds is not None:
-            data["brain"] = {**data.get("brain", {}), **creds.status()}
-        return web.json_response(data)
+        return web.json_response(robot.config_json())
 
     async def post_config(request: web.Request) -> web.Response:
         patch = await _body(request)
-        code = _take_invite(patch)
-        if code and on_invite:
-            on_invite(code)
         if patch:
             robot.set_config(patch)
         return web.json_response({"ok": True})
@@ -161,25 +130,14 @@ def build_app(robot: SimRobot, creds: Credentials | None = None,
         robot.set_mode(await _body(request))
         return web.json_response({"ok": True})
 
-    async def face_preview(request: web.Request) -> web.Response:
-        q = request.query
-        try:
-            png = face.preview(int(q["id"]), int(q.get("w", 400)), int(q.get("h", 200)))
-        except (KeyError, ValueError):
-            png = None
-        if png is None:
-            return _missing()
-        return web.Response(body=png, content_type="image/png", headers={"Cache-Control": "no-store"})
-
-    app = _with_cors(creds)
+    app = _with_cors()
     app.router.add_get("/config", get_config)
     app.router.add_post("/config", post_config)
     app.router.add_post("/mode", post_mode)
     return app
 
 
-def build_phone_app(settings, face=None, creds: Credentials | None = None,
-                    on_invite=None) -> web.Application:
+def build_phone_app(settings, face=None) -> web.Application:
     """The phone's REST config API (smabo-app serves the same on port 8081):
     ``GET /config`` the settings tree, ``POST /config`` a partial patch, and
     with ``face`` (phone/expressions.py FaceRest) the ``/face/...`` expressions."""
@@ -193,16 +151,10 @@ def build_phone_app(settings, face=None, creds: Credentials | None = None,
         return data
 
     async def get_config(_request: web.Request) -> web.Response:
-        data = settings.to_json()
-        if creds is not None:
-            data["brain"] = {**data.get("brain", {}), **creds.status()}
-        return web.json_response(data)
+        return web.json_response(settings.to_json())
 
     async def post_config(request: web.Request) -> web.Response:
         patch = await _body(request)
-        code = _take_invite(patch)
-        if code and on_invite:
-            on_invite(code)
         return web.json_response({"ok": True, "ignored": settings.apply(patch) if patch else []})
 
     def _id(request: web.Request) -> int:
@@ -245,7 +197,7 @@ def build_phone_app(settings, face=None, creds: Credentials | None = None,
             return _missing()
         return web.Response(body=png, content_type="image/png", headers={"Cache-Control": "no-store"})
 
-    app = _with_cors(creds)
+    app = _with_cors()
     app.router.add_get("/config", get_config)
     app.router.add_post("/config", post_config)
     if face is not None:
@@ -345,8 +297,8 @@ def _add_phone_routes(app: web.Application, phone) -> None:
             if body.get("listen"):
                 sent = await phone.listen()
             elif str(body.get("text", "")).strip():
-                await phone.talk(str(body["text"]))
-                sent = True
+                phone.recognized(str(body["text"]))
+                return web.json_response({"ok": True, "sent": True, "text": True})
             else:
                 return web.json_response({"ok": False, "error": "give text, listen or a WAV body"}, status=400)
         except RuntimeError as e:

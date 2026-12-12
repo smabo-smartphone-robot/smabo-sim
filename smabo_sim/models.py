@@ -77,7 +77,7 @@ class RobotModel:
 
 MODELS: dict[str, RobotModel] = {m.name: m for m in (
     RobotModel("phone", "スマホだけ", (), base=False),
-    RobotModel("base", "ベース+スマホ", ("brain", "web", "app", "face", "sensors", "voice", "imgproc",
+    RobotModel("base", "ベース+スマホ", ("app", "web", "face", "sensors", "voice", "imgproc",
                                        "baseparts", "esp32")),
     RobotModel("hand", "ハンド", ("hand",), hand=True, breadboard=True),
     RobotModel("neck", "首振り", ("neck",), mount="neck", breadboard=True),

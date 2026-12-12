@@ -86,14 +86,16 @@ def kinematic_phone(sent):
 def test_phone_subscribes_like_the_app_and_handles_topics():
     sent = []
     phone, _, _ = kinematic_phone(sent)
-    phone.on_brain_connect()
+    phone.on_server_connect()
     ops = [json.loads(s) for s in sent]
     assert {"op": "advertise", "topic": "/app/imu/data", "type": "sensor_msgs/msg/Imu"} in ops
     assert {"op": "advertise", "topic": "/app/gps/fix", "type": "sensor_msgs/msg/NavSatFix"} in ops
     assert {o["topic"] for o in ops if o["op"] == "subscribe"} == {
-        "/expression", "/look_at", "/speech/say", "/webrtc/answer", "/brain/info"}
+        "/expression", "/look_at", "/speech/say", "/webrtc/answer", "/webrtc/preview",
+        "/webrtc/web_answer", "/webrtc/web_ice", "/vision/config", "/config", "/joint_states",
+        "/server/info"}
     hello = [o for o in ops if o.get("topic") == "/app/hello" and o["op"] == "publish"]
-    assert json.loads(hello[0]["msg"]["data"])["protocol"] == 1
+    assert json.loads(hello[0]["msg"]["data"])["protocol"] == 2
     phone.on_message(json.dumps({"op": "publish", "topic": "/expression", "msg": {"data": " angry "}}))
     phone.on_message(json.dumps({"op": "publish", "topic": "/look_at", "msg": {
         "header": {}, "pose": {"position": {"x": 1.0, "y": 0.5, "z": 0.0}}}}))
@@ -185,8 +187,8 @@ def test_camera_route_explains_kinematic_engine():
 
 
 
-def test_camera_streams_to_a_brain_style_webrtc_peer():
-    """CameraStreamer ↔ an aiortc answerer built like brain.webrtc_hub."""
+def test_camera_streams_to_an_outside_webrtc_peer():
+    """CameraStreamer ↔ an aiortc answerer like smabo-ros's webrtc_camera_node."""
     pytest.importorskip("aiortc")
     from aiortc import RTCPeerConnection, RTCSessionDescription
 
@@ -197,10 +199,10 @@ def test_camera_streams_to_a_brain_style_webrtc_peer():
         img[:, :80] = (255, 0, 0)
         offers = []
         cam = CameraStreamer(lambda: img, lambda topic, msg: offers.append((topic, msg)), fps=15)
-        brain = RTCPeerConnection()
+        peer = RTCPeerConnection()
         got = asyncio.get_running_loop().create_future()
 
-        @brain.on("track")
+        @peer.on("track")
         def on_track(track):
             async def pull():
                 frame = await track.recv()
@@ -212,22 +214,22 @@ def test_camera_streams_to_a_brain_style_webrtc_peer():
         topic, msg = offers[-1]
         assert topic == "/webrtc/offer"
         offer = json.loads(msg["data"])
-        await brain.setRemoteDescription(RTCSessionDescription(offer["sdp"], offer["type"]))
-        answer = await brain.createAnswer()
-        await brain.setLocalDescription(answer)
-        await cam.handle_answer({"data": json.dumps({"sdp": brain.localDescription.sdp,
-                                                     "type": brain.localDescription.type})})
+        await peer.setRemoteDescription(RTCSessionDescription(offer["sdp"], offer["type"]))
+        answer = await peer.createAnswer()
+        await peer.setLocalDescription(answer)
+        await cam.handle_answer({"data": json.dumps({"sdp": peer.localDescription.sdp,
+                                                     "type": peer.localDescription.type})})
         frame = await asyncio.wait_for(got, timeout=20)
         assert frame.shape == (120, 160, 3)
         assert frame[60, 20, 0] > 200 and frame[60, 140, 0] < 60   # red left half survives encoding
         await cam.close()
-        await brain.close()
+        await peer.close()
 
     asyncio.run(go())
 
 
-def test_camera_offers_again_when_the_brain_never_answers(monkeypatch):
-    """An offer lost while the brain restarts must not leave the camera stuck."""
+def test_camera_offers_again_when_nobody_answers(monkeypatch):
+    """An offer lost while the receiver restarts must not leave the camera stuck."""
     pytest.importorskip("aiortc")
     from smabo_sim.phone import webrtc
 
@@ -244,6 +246,82 @@ def test_camera_offers_again_when_the_brain_never_answers(monkeypatch):
             await asyncio.sleep(0.05)
         await cam.close()
         assert offers[:2] == ["/webrtc/offer", "/webrtc/offer"]
+
+    asyncio.run(go())
+
+
+def test_camera_previews_to_each_smabo_web():
+    """/webrtc/preview → /webrtc/web_offer with the peer id; smabo-web's answer
+    (and trickled ICE) connects it; preview off closes it."""
+    pytest.importorskip("aiortc")
+    from aiortc import RTCPeerConnection, RTCSessionDescription
+
+    from smabo_sim.phone.webrtc import WebPreviews
+
+    async def go():
+        img = np.zeros((96, 128, 3), np.uint8)
+        img[:, 64:] = (0, 0, 255)
+        offers = []
+        previews = WebPreviews(lambda: img, lambda topic, msg: offers.append((topic, msg)), fps=15)
+        web = RTCPeerConnection()
+        got = asyncio.get_running_loop().create_future()
+
+        @web.on("track")
+        def on_track(track):
+            async def pull():
+                frame = await track.recv()
+                if not got.done():
+                    got.set_result(frame.to_ndarray(format="rgb24"))
+            asyncio.ensure_future(pull())
+
+        await previews.handle_preview({"data": json.dumps({"on": True, "peer": "tab-1"})})
+        topic, msg = offers[-1]
+        offer = json.loads(msg["data"])
+        assert topic == "/webrtc/web_offer" and offer["peer"] == "tab-1" and previews.count == 1
+        await web.setRemoteDescription(RTCSessionDescription(offer["sdp"], offer["type"]))
+        await web.setLocalDescription(await web.createAnswer())
+        await previews.handle_answer({"data": json.dumps({"sdp": web.localDescription.sdp,
+                                                          "type": "answer", "peer": "tab-1"})})
+        await previews.handle_ice({"data": json.dumps({"candidate": "junk", "peer": "tab-1"})})  # ignored
+        frame = await asyncio.wait_for(got, timeout=20)
+        assert frame[48, 100, 2] > 200 and frame[48, 20, 2] < 60
+        await previews.handle_preview({"data": json.dumps({"on": False, "peer": "tab-1"})})
+        assert previews.count == 0
+        await web.close()
+
+    asyncio.run(go())
+
+
+def test_camera_goes_outside_only_with_send_video_and_an_ext():
+    sent = []
+    phone, _, cfg = kinematic_phone(sent)
+    starts = []
+
+    class FakeCam:
+        state = "idle"
+
+        async def start(self):
+            starts.append("start")
+            self.state = "offered"
+
+        async def close(self):
+            starts.append("close")
+            self.state = "idle"
+
+    async def go():
+        phone.camera = FakeCam()
+        info = lambda ext: phone.on_message(json.dumps({"op": "publish", "topic": "/server/info",  # noqa: E731
+                                                        "msg": {"data": json.dumps({"protocol": 2, "ext": ext})}}))
+        info(True)
+        await asyncio.sleep(0)
+        assert starts == []                       # send_video is off by default
+        cfg.update({"phone": {"camera": {"send_video": True}}})
+        phone.apply_camera_route()
+        await asyncio.sleep(0)
+        assert starts == ["start"]
+        info(False)
+        await asyncio.sleep(0)
+        assert starts == ["start", "close"]
 
     asyncio.run(go())
 

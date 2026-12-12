@@ -27,7 +27,8 @@ def make(sent=None, changes=None):
 def test_settings_tree_follows_the_app_schema():
     _cfg, _phone, s = make()
     j = s.to_json()
-    assert set(j) == {"brain", "http", "sensors", "voice", "speech", "face", "app"}
+    assert set(j) == {"http", "sensors", "voice", "speech", "face", "app"}
+    assert j["sensors"]["camera"]["send_video"] is False and j["voice"]["send_text"] is True
     assert j["http"] == {"port": 8081}
     assert j["sensors"]["imu"] == {"enabled": True, "rate_hz": 100}
     assert j["face"]["expressions"][:3] == ["Normal", "Sleepy", "Angry"]
@@ -39,13 +40,13 @@ def test_patch_updates_config_ignores_unknown_and_read_only():
     changes = []
     cfg, phone, s = make(changes=changes)
     ignored = s.apply({"sensors": {"imu": {"rate_hz": 500, "enabled": False}},
-                       "speech": {"bubble": "yes"}, "brain": {"host": "x"}, "nope": 1,
+                       "speech": {"bubble": "yes"}, "http": {"port": 1}, "nope": 1,
                        "face": {"expression": "ANGRY"}})
     assert cfg.get("phone.imu_rate") == 200 and cfg.get("phone.imu_enabled") is False   # clamped
     assert phone.face.expression.name == "Angry"
     assert s.apply({"face": {"expression": 3}}) == ["face.expression"]          # names only
     assert s.apply({"face": {"expression": "nope"}}) == ["face.expression"]
-    assert sorted(ignored) == ["brain.host", "nope", "speech.bubble"]
+    assert sorted(ignored) == ["http.port", "nope", "speech.bubble"]
     assert changes == [{"sensors.imu.rate_hz", "sensors.imu.enabled", "face.expression"}]
     assert s.apply({"sensors": {"imu": {"enabled": False}}}) == [] and len(changes) == 1   # no change, no notice
 
@@ -71,7 +72,7 @@ def test_phone_announces_its_rest_config_on_connect():
     sent = []
     _cfg, phone, _s = make(sent)
     phone.config_url = "http://localhost:8081"
-    phone.on_brain_connect()
+    phone.on_server_connect()
     frames = [json.loads(f) for f in sent]
     assert {"op": "advertise", "topic": "/app/phone/config", "type": "std_msgs/msg/String"} in frames
     pubs = {f["topic"]: f["msg"]["data"] for f in frames if f.get("op") == "publish"}

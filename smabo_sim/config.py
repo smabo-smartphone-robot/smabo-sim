@@ -6,9 +6,10 @@ see on the real board. Hardware-only keys (pins, I2C, Wi-Fi) are kept for
 parity but have no effect in the simulator.
 
 Differences from the ESP32 defaults, chosen so the simulator works out of the
-box against a local smabo-brain-ros:
+box against a server on this PC (``dart run smabo_hub``, or smabo-app in the
+iOS Simulator):
 
-  * ``brain``  → ``localhost:9090``, path ``/``.
+  * ``server`` → ``localhost:9090``, path ``/``.
   * ``modes``  → servos, encoder_drive and lidar on.
   * ``http``   → port 80 like the board; where it can't be opened (Linux
                  without root, or taken) the simulator falls back to 8080.
@@ -44,10 +45,12 @@ def _servo(channel, lo, hi, init=0, max_speed=120, enabled=True, invert=False):
 DEFAULTS: dict[str, Any] = {
     "wifi": {"ssid": "your-ssid", "password": "your-password", "hostname": "smabo-sim"},
     "improv": {"enabled": True, "name": ""},  # BLE Wi-Fi setup; the sim has no BLE
-    "brain": {
+    # The server to connect to: smabo-app, or smabo_hub run on a PC.
+    # (Called "brain" before protocol 2; an old config.json is moved over.)
+    "server": {
         "host": "localhost",
         "port": 9090,
-        "path": "",          # "" = "/" (smabo-brain and smabo-brain-ros alike)
+        "path": "",          # "" = "/"
     },
     "http": {"port": 80},
     "i2c": {"sda": 18, "scl": 5, "freq": 400000},
@@ -122,9 +125,12 @@ DEFAULTS: dict[str, Any] = {
         "http_port": 8081,              # the phone's REST /config (smabo-app serves the same)
         "imu_enabled": True,
         "imu_rate": 100.0,              # Hz (visual-inertial odometry); at most sim.physics_rate
-        # front camera; streamed to the brain over WebRTC like smabo-app (needs aiortc)
+        # front camera; streamed over WebRTC like smabo-app (needs aiortc): to each
+        # smabo-web that shows it, and to a program outside the phone (smabo-ros)
+        # when send_video is on. send_results is kept for the app's settings.
         "camera": {"width": 640, "height": 480, "hfov_deg": 60.0, "fps": 20.0, "stream": True,
-                   "front": True},     # only the front camera is simulated
+                   "front": True,      # only the front camera is simulated
+                   "send_results": True, "send_video": False},
         # GPS (/gps/fix, sensor_msgs/NavSatFix) like smabo-app's geolocator stream.
         # World x = east, y = north (ROS ENU); origin is where world (0, 0) lies.
         "gps": {"enabled": True, "rate": 1.0,
@@ -133,9 +139,12 @@ DEFAULTS: dict[str, Any] = {
                 "accuracy": 3.0},               # m: reported accuracy and noise size
         # /speech/say read aloud on the host (macOS say / espeak-ng), like flutter_tts
         "tts": {"enabled": True, "language": "ja-JP", "voice": "", "rate": 0},
-        # utterances to /speech/audio (typed text → speech, or the host microphone)
+        # what was said: typed text is sent as recognized (/speech/recognized, like
+        # smabo-app's on-device recognition); the host microphone is recorded and
+        # sent as audio (/speech/audio) for a program outside the phone
         "voice": {"enabled": True, "max_seconds": 10.0, "silence_ms": 1500, "silence_rms": 600.0,
-                  "wake_word": "smabo", "stt_locale": "ja_JP"},   # kept for the app's settings
+                  "wake_word": "smabo", "stt_locale": "ja_JP",    # kept for the app's settings
+                  "send_text": True, "send_audio": False},
         "speech": {"bubble": True, "ignore_repeated": True},      # /speech/say on the face
         "face": {"auto_hide": True, "auto_hide_seconds": 5},      # the app's UI; no effect here
     },
@@ -173,6 +182,23 @@ def deep_merge(base: dict, override: dict) -> dict:
     return out
 
 
+def migrate(stored: Any) -> Any:
+    """An ESP32 config.json from before protocol 2: "brain" becomes "server",
+    and what pairing kept (token, invite, relay key) is dropped."""
+    if not isinstance(stored, dict):
+        return stored
+    stored = copy.deepcopy(stored)
+    if isinstance(stored.get("brain"), dict):
+        old = stored.pop("brain")
+        if not isinstance(stored.get("server"), dict):
+            stored["server"] = old
+    for section, keys in (("server", ("token", "invite")), ("http", ("relay_key_sha256",))):
+        if isinstance(stored.get(section), dict):
+            for k in keys:
+                stored[section].pop(k, None)
+    return stored
+
+
 class Config:
     """In-memory config with dot-path access, optionally persisted to a file.
 
@@ -192,7 +218,7 @@ class Config:
         data = DEFAULTS
         if path and os.path.exists(path):
             with open(path, encoding="utf-8") as f:
-                data = deep_merge(data, json.load(f))
+                data = deep_merge(data, migrate(json.load(f)))
         self.data: dict[str, Any] = deep_merge(data, overrides or {})
 
     def get(self, dotted: str, default: Any = None) -> Any:
@@ -206,7 +232,7 @@ class Config:
 
     def update(self, patch: dict) -> None:
         """Deep-merge a patch (same semantics as the ESP32 ``Config.update``)."""
-        self.data = deep_merge(self.data, patch)
+        self.data = deep_merge(self.data, migrate(patch))
         self.save()
 
     def save(self) -> None:

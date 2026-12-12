@@ -1,6 +1,6 @@
 """MuJoCo engine: contact physics for the chassis, the wheels and the arm.
 
-What is simulated (and what the brain therefore sees):
+What is simulated (and what the server and smabo-web therefore see):
 
 * Wheels are hinge joints driven like brushed DC motors: torque falls
   linearly from the TT motor's stall torque at rest to zero at the full-duty

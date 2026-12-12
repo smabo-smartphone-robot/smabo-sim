@@ -1,7 +1,7 @@
 """Ports of the smabo-esp32 firmware logic that shapes what the robot does.
 
-These mirror the real board's behaviour (including its quirks) so the brain
-sees the same thing it would see on hardware:
+These mirror the real board's behaviour (including its quirks) so the server
+and smabo-web see the same thing they would see on hardware:
 
   * ``DriveFirmware``  ← dc_motors.DiffDrive: Twist → per-wheel duty by
     differential kinematics and the cmd_vel dead-man timeout. Open loop

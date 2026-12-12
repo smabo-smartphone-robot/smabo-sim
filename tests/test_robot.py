@@ -42,7 +42,7 @@ def publish(robot, topic, msg):
 
 def test_rosbridge_connect_advertises_and_subscribes_like_the_esp32():
     robot, out, _ = make()
-    robot.on_brain_connect()
+    robot.on_server_connect()
     adv = {(f["topic"], f["type"]) for f in out if f["op"] == "advertise"}
     sub = {(f["topic"], f["type"]) for f in out if f["op"] == "subscribe"}
     assert ("/esp32/wheel_vel", "smabo_interfaces/msg/WheelVel") in adv
@@ -54,7 +54,7 @@ def test_rosbridge_connect_advertises_and_subscribes_like_the_esp32():
 
 def test_connect_publishes_config_without_wifi():
     robot, out, _ = make()
-    robot.on_brain_connect()
+    robot.on_server_connect()
     pub = [f for f in out if f["op"] == "publish" and f["topic"] == "/esp32/config"]
     assert len(pub) == 1
     cfg = json.loads(pub[0]["msg"]["data"])
@@ -165,16 +165,16 @@ def test_rest_config_masks_wifi_password_and_keeps_it_on_echo():
     assert robot.cfg.data["wifi"]["password"] == "new"
 
 
-def test_hello_on_connect_and_warning_on_brain_protocol_mismatch():
+def test_hello_on_connect_and_warning_on_server_protocol_mismatch():
     robot, out, _ = make()
-    robot.on_brain_connect()
+    robot.on_server_connect()
     hello = [f for f in out if f.get("topic") == "/esp32/hello" and f["op"] == "publish"]
-    assert json.loads(hello[0]["msg"]["data"])["protocol"] == 1
+    assert json.loads(hello[0]["msg"]["data"])["protocol"] == 2
     out.clear()
-    publish(robot, "/brain/info", {"data": json.dumps({"protocol": 1, "brain": "smabo-brain"})})
+    publish(robot, "/server/info", {"data": json.dumps({"protocol": 2, "server": "smabo-hub"})})
     assert not [f for f in out if f["op"] == "notice"]
-    publish(robot, "/brain/info", {"data": json.dumps({"protocol": 2, "brain": "smabo-brain"})})
-    publish(robot, "/brain/info", {"data": json.dumps({"protocol": 2, "brain": "smabo-brain"})})
+    publish(robot, "/server/info", {"data": json.dumps({"protocol": 3, "server": "smabo-hub"})})
+    publish(robot, "/server/info", {"data": json.dumps({"protocol": 3, "server": "smabo-hub"})})
     notes = [f for f in out if f["op"] == "notice"]
     assert len(notes) == 1 and "protocol mismatch" in notes[0]["message"]   # warned once
 
@@ -187,3 +187,15 @@ def test_encoder_drive_spins_at_the_commanded_rate_despite_min_duty():
         run(robot, clock, 0.05)
         robot.publish_wheel_vel()
     assert robot.engine.pose().yaw - yaw0 == pytest.approx(1.2, rel=0.05)
+
+
+def test_old_brain_settings_are_read_as_server(tmp_path):
+    """An ESP32 config.json from before protocol 2 ("brain", pairing keys)."""
+    from smabo_sim.config import Config
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"brain": {"host": "10.0.0.5", "port": 9091, "token": "t", "invite": "i"},
+                             "http": {"relay_key_sha256": "x"}}))
+    cfg = Config(str(p))
+    assert cfg.get("server.host") == "10.0.0.5" and cfg.get("server.port") == 9091
+    assert "brain" not in cfg.data and "token" not in cfg.data["server"]
+    assert "relay_key_sha256" not in cfg.data["http"]

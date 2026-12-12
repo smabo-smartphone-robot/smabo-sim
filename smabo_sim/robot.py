@@ -3,7 +3,7 @@
 Mirrors ``smabo-esp32/robot.py``:
 
   * the same advertise / subscribe sets and ``/esp32/config`` push on every
-    brain connect (smabo-brain and smabo-brain-ros alike),
+    connect to the server (smabo-app, or smabo_hub on a PC),
   * the same inbound topics (``/cmd_vel``, ``/servo/command``, ``/ping``),
   * the same outbound topics with the ``/esp32`` source prefix,
   * the same mode gating (servos / dc_drive / encoder_drive / lidar),
@@ -32,8 +32,8 @@ from .config import Config
 from .engines import Engine
 from .firmware import DriveFirmware, ServoFirmware, trimmed
 from .models import RobotModel
-from .protocol import (BRAIN_PATH, ESP32_ADVERTISE, ESP32_PREFIX, ESP32_SUBSCRIBE,
-                       brain_info_warning, hello_msg)
+from .protocol import (ESP32_ADVERTISE, ESP32_PREFIX, ESP32_SUBSCRIBE, SERVER_PATH,
+                       hello_msg, server_info_warning)
 from .random_motion import RandomMotion
 
 
@@ -51,17 +51,17 @@ SIM_ONLY_KEYS = ("phone", "sim", "view")
 
 
 def local_url(cfg, port: int) -> str:
-    """``http://<this machine>:<port>`` as seen from the brain's side of the network.
+    """``http://<this machine>:<port>`` as seen from the server's side of the network.
 
-    With the brain on this machine that is ``localhost``; otherwise the
-    address of the interface that routes to the brain.
+    With the server on this machine that is ``localhost``; otherwise the
+    address of the interface that routes to the server.
     """
-    brain = str(cfg.get("brain.host") or "localhost")
+    server = str(cfg.get("server.host") or "localhost")
     host = "localhost"
-    if brain not in ("localhost", "127.0.0.1", "::1"):
+    if server not in ("localhost", "127.0.0.1", "::1"):
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-                s.connect((brain, 9))          # no packet is sent
+                s.connect((server, 9))          # no packet is sent
                 host = s.getsockname()[0]
         except OSError:
             pass
@@ -79,7 +79,7 @@ class SimRobot:
     cfg : Config
     engine : Engine
     send : callable(str)
-        Sends one text frame to the brain (dropped while disconnected).
+        Sends one text frame to the server (dropped while disconnected).
     clock, wall : callable() -> float
         Monotonic clock for control, wall clock for header stamps. Injected
         for tests.
@@ -98,7 +98,7 @@ class SimRobot:
         self.servos = ServoFirmware(cfg.get("servos.joints") or {})
         self.random_motion = RandomMotion(cfg, random.Random(cfg.get("sim.seed")))
         self._last_wheel_pub = clock()
-        self.on_brain_settings_changed: Callable[[], None] | None = None
+        self.on_server_settings_changed: Callable[[], None] | None = None
         self._protocol_warning: str | None = None
 
     # ------------------------------------------------------------------ #
@@ -123,31 +123,28 @@ class SimRobot:
     # connection lifecycle
     # ------------------------------------------------------------------ #
     def ws_path(self) -> str:
-        return self.cfg.get("brain.path") or BRAIN_PATH
+        return self.cfg.get("server.path") or SERVER_PATH
 
-    def on_brain_connect(self) -> None:
+    def on_server_connect(self) -> None:
         for topic, typ in ESP32_ADVERTISE:
             self._frame({"op": "advertise", "topic": topic, "type": typ})
         for topic, typ in ESP32_SUBSCRIBE:
             self._frame({"op": "subscribe", "topic": topic, "type": typ})
-        self.sync_config_to_brain()
+        self.sync_config_to_server()
         self.publish_config_url()
         self.publish("/hello", hello_msg(SIM_ESP32_CLIENT, __version__))
 
     def config_url(self) -> str:
-        """Our REST base URL as seen from the brain's side of the network.
-
-        With the brain on this machine that is ``localhost``; otherwise the
-        address of the interface that routes to the brain.
-        """
+        """Our REST base URL as seen from the server's side of the network."""
         return local_url(self.cfg, self.http_port or int(self.cfg.get("http.port", 80)))
 
     def publish_config_url(self) -> None:
         """Tell smabo-web where the REST config API is (on connect and every 5 s)."""
         self.publish("/config_url", {"data": self.config_url()})
 
-    def sync_config_to_brain(self) -> None:
-        """Publish the config (minus wifi) on /esp32/config for smabo-brain's odometry."""
+    def sync_config_to_server(self) -> None:
+        """Publish the config (minus wifi) on /esp32/config: the server's odometry
+        reads the wheel geometry from it, and smabo-app the servos."""
         snapshot = {k: v for k, v in self.config_json().items() if k != "wifi"}
         self.publish("/config", {"data": json.dumps(snapshot)})
 
@@ -175,8 +172,8 @@ class SimRobot:
                 self.servos.load_trajectory(msg.get("joint_names") or [], msg.get("points") or [], now)
         elif topic == "/ping":
             self.publish("/pong", {"data": (msg or {}).get("data", "")})
-        elif topic == "/brain/info":
-            warning = brain_info_warning(msg, SIM_ESP32_CLIENT)
+        elif topic == "/server/info":
+            warning = server_info_warning(msg, SIM_ESP32_CLIENT)
             if warning and warning != self._protocol_warning:
                 log.warning(warning)
                 self.notice(warning)
@@ -281,19 +278,19 @@ class SimRobot:
         hw = [k for k in ("i2c", "pca9685", "wifi") if k in patch]
         if hw:
             self.notice("smabo-sim: ignoring hardware settings (no effect in simulation): " + ", ".join(hw))
-        if "brain" in patch and self.on_brain_settings_changed:
-            self.on_brain_settings_changed()
-        self.sync_config_to_brain()
+        if ("server" in patch or "brain" in patch) and self.on_server_settings_changed:
+            self.on_server_settings_changed()
+        self.sync_config_to_server()
 
     def apply_model(self, model: RobotModel) -> None:
         """Switch to a roadmap ``model``: its modes and servos (the caller swaps
-        the engine). The brain gets the new config, smabo-web a notice."""
+        the engine). The server gets the new config, smabo-web a notice."""
         self.cfg.update(model.config_patch(self.cfg.get("servos.joints") or {}))
         self.servos = ServoFirmware(self.cfg.get("servos.joints") or {})
         self.drive.stop()
         self._last_wheel_pub = self.clock()
         self.notice(f"smabo-sim: model → {model.name} ({model.label})")
-        self.sync_config_to_brain()
+        self.sync_config_to_server()
 
     def set_mode(self, partial: dict) -> None:
         modes = dict(self.cfg.get("modes") or {})
@@ -303,4 +300,4 @@ class SimRobot:
         self.cfg.update({"modes": modes})
         if not self.drive_enabled():
             self.drive.stop()
-        self.sync_config_to_brain()
+        self.sync_config_to_server()

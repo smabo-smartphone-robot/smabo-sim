@@ -1,6 +1,6 @@
 """smabo-sim command line.
 
-    smabo-sim                         # run against ws://localhost:9090 (smabo-brain or smabo-brain-ros)
+    smabo-sim                         # connect to the server at ws://localhost:9090 (smabo_hub on this PC)
     smabo-sim run --host 192.168.1.20 --config my-esp32-config.json
     smabo-sim --engine mujoco --viewer   # MuJoCo physics + 3D viewer (macOS: run with mjpython)
     smabo-sim --engine mujoco --model hand   # the robot at a roadmap step (see smabo_sim/models.py)
@@ -14,7 +14,6 @@ import asyncio
 import logging
 import math
 import sys
-from pathlib import Path
 
 from aiohttp import web
 
@@ -22,8 +21,7 @@ from .config import Config
 from .engines import create_engine
 from . import __version__
 from .http_api import build_app, build_phone_app, build_sim_app
-from .link import BrainLink
-from .pairing import DEFAULT_DIR as DEFAULT_CRED_DIR, Credentials
+from .link import ServerLink
 from .models import MODELS, RobotModel, get_model
 from .phone import SimPhone
 from .phone.expressions import FaceRest
@@ -54,48 +52,31 @@ async def _every(period, fn) -> None:
             nxt = now + period
 
 
-async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: bool = False,
-              invite: str = "", phone_invite: str = "", credentials_dir: str = "") -> None:
+async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: bool = False) -> None:
     engine = create_engine(cfg.get("sim.engine", "kinematic"), world, cfg)
     view = _open_viewer(engine) if viewer else None
-    link: BrainLink | None = None
+    link: ServerLink | None = None
 
     def send(text: str) -> None:
         if link is not None:
             link.send(text)
 
     robot = SimRobot(cfg, engine, send)
-    # Pairing with the brain (pairing.py): tokens survive restarts in cred_dir
-    cred_dir = Path(credentials_dir or DEFAULT_CRED_DIR).expanduser()
-    robot_creds = Credentials("esp32", cfg.get("wifi.hostname") or "smabo-sim", cred_dir / "esp32.json")
-    if invite:
-        robot_creds.set_invite(invite)
 
     def url() -> str:
-        return f"ws://{cfg.get('brain.host')}:{cfg.get('brain.port')}{robot.ws_path()}"
+        return f"ws://{cfg.get('server.host')}:{cfg.get('server.port')}{robot.ws_path()}"
 
-    link = BrainLink(url, robot.on_message, robot.on_brain_connect, credentials=robot_creds)
+    link = ServerLink(url, robot.on_message, robot.on_server_connect)
 
-    # the phone (smabo-app's part) is a separate brain client, like the real app
+    # the phone (smabo-app's part) is a separate client of the server, as smabo-app
+    # is a client of the server inside it (here the server is smabo_hub on a PC)
     phone: SimPhone | None = None
-    phone_link: BrainLink | None = None
-    phone_creds = Credentials("app", "smabo-sim phone", cred_dir / "app.json")
-    if phone_invite:
-        phone_creds.set_invite(phone_invite)
+    phone_link: ServerLink | None = None
     if cfg.get("phone.enabled", True):
         phone = SimPhone(cfg, engine, lambda text: phone_link.send(text) if phone_link else None)
-        phone_link = BrainLink(
-            lambda: f"ws://{cfg.get('brain.host')}:{cfg.get('brain.port')}{phone.ws_path()}",
-            phone.on_message, phone.on_brain_connect, credentials=phone_creds)
-
-    def invite_robot(code: str) -> None:
-        robot_creds.set_invite(code)
-        link.restart()
-
-    def invite_phone(code: str) -> None:
-        phone_creds.set_invite(code)
-        if phone_link is not None:
-            phone_link.restart()
+        phone_link = ServerLink(
+            lambda: f"ws://{cfg.get('server.host')}:{cfg.get('server.port')}{phone.ws_path()}",
+            phone.on_message, phone.on_server_connect)
 
     def switch_model(name: str) -> RobotModel:
         """Rebuild the robot as another roadmap model (from /view or POST /view/model)."""
@@ -118,11 +99,11 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
         if phone_link is not None:
             phone_link.restart()
 
-    robot.on_brain_settings_changed = restart_links
+    robot.on_server_settings_changed = restart_links
 
     # Like the board: the REST config API alone on http.port (80). The simulator's
     # own pages (/view, /phone) get a port of their own.
-    rest = web.AppRunner(build_app(robot, robot_creds, invite_robot), access_log=None)
+    rest = web.AppRunner(build_app(robot), access_log=None)
     await rest.setup()
     port = int(cfg.get("http.port", 80))
     try:
@@ -141,19 +122,19 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
     robot.publish_config_url()
 
     # The phone's own REST /config (smabo-app serves the same on 8081)
+    phone_rest: web.AppRunner | None = None
     if phone is not None:
         phone_port = int(cfg.get("phone.http_port", PHONE_PORT))
 
         def phone_changed(paths: set[str]) -> None:
-            if "sensors.camera.enabled" in paths:
-                phone.set_camera(bool(cfg.get("phone.camera.stream", True)))
+            if paths & {"sensors.camera.enabled", "sensors.camera.send_video"}:
+                phone.apply_camera_route()
             phone.publish_settings()           # (cfg.update already saved it with --save)
 
         settings = PhoneSettings(cfg, phone, phone_port, on_change=phone_changed, version=__version__)
         phone.settings_json = settings.to_json
         face_rest = FaceRest(cfg, phone.face, on_change=phone.publish_settings)
-        phone_rest = web.AppRunner(build_phone_app(settings, face_rest, phone_creds, invite_phone),
-                                   access_log=None)
+        phone_rest = web.AppRunner(build_phone_app(settings, face_rest), access_log=None)
         await phone_rest.setup()
         try:
             await web.TCPSite(phone_rest, "0.0.0.0", phone_port).start()
@@ -173,7 +154,7 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
     log.info("world '%s' (%d segments), engine '%s', model '%s'", world.name, len(world.segments),
              cfg.get("sim.engine"), get_model(cfg.get("sim.model")).name)
     log.info("REST config API (as on the ESP32) on http://localhost:%d", port)
-    log.info("brain: %s", url())
+    log.info("server: %s", url())
     if hasattr(robot.engine, "render_view"):
         log.info("3D view in the browser: http://localhost:%d/view", view_port)
     if phone is not None:
@@ -193,8 +174,10 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
                 face += " (speaking)"
             if phone.camera is not None:
                 face += f" | camera {phone.camera.state} ({phone.camera.frames_sent} frames)"
+            if phone.previews is not None and phone.previews.count:
+                face += f" | {phone.previews.count} smabo-web preview(s)"
         log.info("%s | pose x=%+.2f y=%+.2f yaw=%+4.0f° | duty L=%+.2f R=%+.2f%s%s",
-                 "connected" if link.connected else "waiting for brain",
+                 "connected" if link.connected else "waiting for the server",
                  p.x, p.y, math.degrees(p.yaw), l, r,
                  " | BLOCKED by wall" if getattr(robot.engine, "blocked", False) else "", face)
 
@@ -231,7 +214,9 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        await runner.cleanup()
+        for runner in (rest, phone_rest, sim_pages):
+            if runner is not None:
+                await runner.cleanup()
         if view is not None:
             view.close()
 
@@ -303,8 +288,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--config", help="ESP32-format config.json merged over the defaults")
     r.add_argument("--save", action="store_true", help="write REST config changes back to --config")
     r.add_argument("--world", help="world YAML (default: bundled room)")
-    r.add_argument("--host", help="brain host (default: localhost)")
-    r.add_argument("--port", type=int, help="brain port (default: 9090)")
+    r.add_argument("--host", help="server host: smabo-app, or smabo_hub on a PC (default: localhost)")
+    r.add_argument("--port", type=int, help="server port (default: 9090)")
     r.add_argument("--http-port", type=int, help="REST config API port (default: 80 like the ESP32; 8080 if 80 can't be opened)")
     r.add_argument("--phone-port", type=int, help="the phone's settings REST API, as smabo-app (default: 8081)")
     r.add_argument("--view-port", type=int, help="simulator-only pages: /view, /phone (default: 8090)")
@@ -316,10 +301,6 @@ def main(argv: list[str] | None = None) -> int:
                    help="do not simulate the phone (e.g. a real smabo-app is connected)")
     r.add_argument("--mute", action="store_true", help="do not read /speech/say aloud (phone.tts.enabled = false)")
     r.add_argument("--seed", type=int, help="random seed for sensor noise")
-    r.add_argument("--invite", help="pair the simulated ESP32 with the brain using this invite code "
-                                    "(smabo-web → Devices → Add ESP32)")
-    r.add_argument("--phone-invite", help="pair the simulated phone with the brain using this invite code")
-    r.add_argument("--credentials-dir", help=f"where the tokens are kept (default: {DEFAULT_CRED_DIR})")
     r.add_argument("-v", "--verbose", action="store_true")
 
     e = sub.add_parser("export-map", help="write a Nav2 map (pgm + yaml) for a world")
@@ -336,15 +317,15 @@ def main(argv: list[str] | None = None) -> int:
 
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(name)s: %(message)s", datefmt="%H:%M:%S")
-    overrides: dict = {"brain": {}, "sim": {}, "http": {}, "phone": {}}
+    overrides: dict = {"server": {}, "sim": {}, "http": {}, "phone": {}}
     if args.no_phone:
         overrides["phone"]["enabled"] = False
     if args.mute:
         overrides["phone"]["tts"] = {"enabled": False}
     if args.host:
-        overrides["brain"]["host"] = args.host
+        overrides["server"]["host"] = args.host
     if args.port:
-        overrides["brain"]["port"] = args.port
+        overrides["server"]["port"] = args.port
     if args.http_port:
         overrides["http"]["port"] = args.http_port
     if args.phone_port:
@@ -368,9 +349,7 @@ def main(argv: list[str] | None = None) -> int:
         cfg.update(model.config_patch(cfg.get("servos.joints") or {}))
     world = World.load(cfg.get("sim.world") or None)
     try:
-        asyncio.run(run(cfg, world, viewer=args.viewer, http_port_given=bool(args.http_port),
-                        invite=args.invite or "", phone_invite=args.phone_invite or "",
-                        credentials_dir=args.credentials_dir or ""))
+        asyncio.run(run(cfg, world, viewer=args.viewer, http_port_given=bool(args.http_port)))
     except KeyboardInterrupt:
         pass
     except ViewerError as e:
