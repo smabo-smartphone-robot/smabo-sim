@@ -130,10 +130,10 @@ DEFAULTS: dict[str, Any] = {
         # when send_video is on. send_results is kept for the app's settings.
         "camera": {"width": 640, "height": 480, "hfov_deg": 60.0, "fps": 20.0, "stream": True,
                    "front": True,      # only the front camera is simulated
-                   "send_results": True, "send_video": False},
+                   "send_results": True, "send_video": True},
         # Odometry (/odom from /wheel_vel) is worked out by the server (smabo-app, or
         # smabo_hub on a PC: --no-odom turns it off there). Kept for the app's settings.
-        "odometry": {"enabled": True, "send_odom": True, "send_wheel_vel": False},
+        "odometry": {"enabled": True, "send_odom": True, "send_wheel_vel": True},
         # GPS (/gps/fix, sensor_msgs/NavSatFix) like smabo-app's geolocator stream.
         # World x = east, y = north (ROS ENU); origin is where world (0, 0) lies.
         "gps": {"enabled": True, "rate": 1.0,
@@ -147,7 +147,7 @@ DEFAULTS: dict[str, Any] = {
         # sent as audio (/speech/audio) for a program outside the phone
         "voice": {"enabled": True, "max_seconds": 10.0, "silence_ms": 1500, "silence_rms": 600.0,
                   "wake_word": "smabo", "stt_locale": "ja_JP",    # kept for the app's settings
-                  "send_text": True, "send_audio": False},
+                  "send_text": True, "send_audio": True},
         "speech": {"bubble": True, "ignore_repeated": True},      # /speech/say on the face
         "face": {"auto_hide": True, "auto_hide_seconds": 5},      # the app's UI; no effect here
     },
