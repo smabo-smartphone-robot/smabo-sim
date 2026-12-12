@@ -43,15 +43,15 @@ FIELDS: dict[str, tuple[str, type, Any]] = {
     "sensors.camera.enabled":  ("phone.camera.stream", bool, True),
     "sensors.camera.front":    ("phone.camera.front", bool, True),
     "sensors.camera.send_results": ("phone.camera.send_results", bool, True),
-    "sensors.camera.send_video":   ("phone.camera.send_video", bool, False),
+    "sensors.camera.send_video":   ("phone.camera.send_video", bool, True),
     "voice.enabled":           ("phone.voice.enabled", bool, True),
     "voice.wake_word":         ("phone.voice.wake_word", str, "smabo"),
     "voice.stt_locale":        ("phone.voice.stt_locale", str, "ja_JP"),
     "voice.send_text":         ("phone.voice.send_text", bool, True),
-    "voice.send_audio":        ("phone.voice.send_audio", bool, False),
+    "voice.send_audio":        ("phone.voice.send_audio", bool, True),
     "odometry.enabled":        ("phone.odometry.enabled", bool, True),
     "odometry.send_odom":      ("phone.odometry.send_odom", bool, True),
-    "odometry.send_wheel_vel": ("phone.odometry.send_wheel_vel", bool, False),
+    "odometry.send_wheel_vel": ("phone.odometry.send_wheel_vel", bool, True),
     "speech.tts":              ("phone.tts.enabled", bool, True),
     "speech.tts_language":     ("phone.tts.language", str, "ja-JP"),
     "speech.bubble":           ("phone.speech.bubble", bool, True),
@@ -149,12 +149,6 @@ class PhoneSettings:
             if v != typ(self.cfg.get(key, default)):
                 _set(updates, key, v)
                 changed.add(path)
-        # like smabo-app: text and audio go outside one at a time (they share the mic)
-        voice = updates.get("phone", {}).get("voice", {})
-        if voice.get("send_text") is True:
-            voice["send_audio"] = False
-        elif voice.get("send_audio") is True:
-            voice["send_text"] = False
         if updates:
             self.cfg.update(updates)
         if changed and self.on_change:

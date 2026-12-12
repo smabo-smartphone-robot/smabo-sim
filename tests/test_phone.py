@@ -310,11 +310,12 @@ def test_camera_goes_outside_only_with_send_video_and_an_ext():
 
     async def go():
         phone.camera = FakeCam()
+        cfg.update({"phone": {"camera": {"send_video": False}}})   # on by default
         info = lambda ext: phone.on_message(json.dumps({"op": "publish", "topic": "/server/info",  # noqa: E731
                                                         "msg": {"data": json.dumps({"protocol": 2, "ext": ext})}}))
         info(True)
         await asyncio.sleep(0)
-        assert starts == []                       # send_video is off by default
+        assert starts == []                       # send_video is off
         cfg.update({"phone": {"camera": {"send_video": True}}})
         phone.apply_camera_route()
         await asyncio.sleep(0)
