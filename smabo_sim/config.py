@@ -131,6 +131,9 @@ DEFAULTS: dict[str, Any] = {
         "camera": {"width": 640, "height": 480, "hfov_deg": 60.0, "fps": 20.0, "stream": True,
                    "front": True,      # only the front camera is simulated
                    "send_results": True, "send_video": False},
+        # Odometry (/odom from /wheel_vel) is worked out by the server (smabo-app, or
+        # smabo_hub on a PC: --no-odom turns it off there). Kept for the app's settings.
+        "odometry": {"enabled": True, "send_odom": True, "send_wheel_vel": False},
         # GPS (/gps/fix, sensor_msgs/NavSatFix) like smabo-app's geolocator stream.
         # World x = east, y = north (ROS ENU); origin is where world (0, 0) lies.
         "gps": {"enabled": True, "rate": 1.0,
