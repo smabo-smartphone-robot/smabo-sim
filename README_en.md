@@ -7,13 +7,21 @@
 
 A simulator that is a drop-in replacement for smabo-esp32. It talks **the same protocol to the same peers** as the ESP32, so the server (smabo-app) and smabo-web work without any changes.
 
-```
-smabo-web ──REST /config /mode──▶ smabo-sim (in place of the ESP32)
-                                     │ WebSocket (rosbridge JSON)
-                                     │  ↑ /esp32/wheel_vel, /esp32/joint_states, /esp32/scan, /esp32/pong
-                                     │  ↓ /cmd_vel, /servo/command, /ping
-                                     ▼
-                              the server (:9090): smabo-app, or smabo_hub run on a PC
+```mermaid
+flowchart LR
+  web["🖥️ smabo-web"]
+  subgraph sim["smabo-sim（PC）"]
+    fw["in place of the ESP32<br/>REST :80"]
+    ph["in place of the phone (face, IMU, GPS, camera)<br/>REST :8081"]
+    view["simulator views :8090<br/>/view・/phone"]
+  end
+  hub["server :9090<br/>smabo-app, or smabo_hub run on a PC"]
+  fw <-->|"WebSocket<br/>↑ /esp32/wheel_vel・joint_states・scan・pong<br/>↓ /cmd_vel・/servo/command・/ping"| hub
+  ph <-->|"WebSocket<br/>↑ /app/imu/data・gps/fix …<br/>↓ /expression・/look_at・/speech/say"| hub
+  web <-->|WebSocket| hub
+  web -->|"REST /config /mode"| fw
+  classDef here fill:#fde7c8,stroke:#d9822b,stroke-width:3px,color:#222
+  class sim here
 ```
 
 It runs on Ubuntu, Windows and macOS (Python 3.10 or later). ROS is not needed. It also reproduces the phone in the front holder (smabo-app): its face, IMU and camera (see "The phone" below).

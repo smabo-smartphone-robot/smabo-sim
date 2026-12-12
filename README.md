@@ -9,13 +9,21 @@
 
 smabo-esp32 をそのまま置き換えるシミュレータです。ESP32 と**同じプロトコルで、同じ相手**とやり取りするので、サーバー（smabo-app）と smabo-web は何も変えずに使えます。
 
-```
-smabo-web ──REST /config /mode──▶ smabo-sim（ESP32 の代わり）
-                                     │ WebSocket（rosbridge JSON）
-                                     │  ↑ /esp32/wheel_vel, /esp32/joint_states, /esp32/scan, /esp32/pong
-                                     │  ↓ /cmd_vel, /servo/command, /ping
-                                     ▼
-                              サーバー（:9090）：smabo-app、または PC で動かす smabo_hub
+```mermaid
+flowchart LR
+  web["🖥️ smabo-web"]
+  subgraph sim["smabo-sim（PC）"]
+    fw["ESP32 の代わり<br/>REST :80"]
+    ph["スマホの代わり（顔・IMU・GPS・カメラ）<br/>REST :8081"]
+    view["シミュレータの画面 :8090<br/>/view・/phone"]
+  end
+  hub["サーバー :9090<br/>smabo-app、または PC で動かす smabo_hub"]
+  fw <-->|"WebSocket<br/>↑ /esp32/wheel_vel・joint_states・scan・pong<br/>↓ /cmd_vel・/servo/command・/ping"| hub
+  ph <-->|"WebSocket<br/>↑ /app/imu/data・gps/fix …<br/>↓ /expression・/look_at・/speech/say"| hub
+  web <-->|WebSocket| hub
+  web -->|"REST /config /mode"| fw
+  classDef here fill:#fde7c8,stroke:#d9822b,stroke-width:3px,color:#222
+  class sim here
 ```
 
 Ubuntu・Windows・macOS で動きます（Python 3.10 以上）。ROS は不要です。前面ホルダーのスマホ（smabo-app）の顔・IMU・カメラも再現します（下の「スマホ」）。
