@@ -16,6 +16,7 @@ phone_config.dart`` in smabo-app), mapped onto the simulated phone's settings
                              "send_results": bool, "send_video": bool}},  outside
       "voice":   {"enabled": bool, "wake_word": str, "stt_locale": str,
                   "send_text": bool, "send_audio": bool},     outside
+      "odometry": {"enabled": bool, "send_odom": bool, "send_wheel_vel": bool},  outside
       "speech":  {"tts": bool, "tts_language": str, "bubble": bool, "ignore_repeated": bool},
       "face":    {"auto_hide": bool, "auto_hide_seconds": int,
                   "expression": str,          the name shown (matched ignoring case)
@@ -48,6 +49,9 @@ FIELDS: dict[str, tuple[str, type, Any]] = {
     "voice.stt_locale":        ("phone.voice.stt_locale", str, "ja_JP"),
     "voice.send_text":         ("phone.voice.send_text", bool, True),
     "voice.send_audio":        ("phone.voice.send_audio", bool, False),
+    "odometry.enabled":        ("phone.odometry.enabled", bool, True),
+    "odometry.send_odom":      ("phone.odometry.send_odom", bool, True),
+    "odometry.send_wheel_vel": ("phone.odometry.send_wheel_vel", bool, False),
     "speech.tts":              ("phone.tts.enabled", bool, True),
     "speech.tts_language":     ("phone.tts.language", str, "ja-JP"),
     "speech.bubble":           ("phone.speech.bubble", bool, True),
