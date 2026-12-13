@@ -46,16 +46,15 @@ python3 -m venv .venv
 Open `http://localhost:9090/` in a browser to get smabo-web. The ESP32 address (REST) is announced by the simulator on `/esp32/config_url`, so it becomes `http://localhost:80` automatically.
 
 - To try the phone part with the real smabo-app, connect to the server in smabo-app instead of smabo_hub (the iOS Simulator works too). Add `--no-phone` and give the phone's address with `--host` / `--port`.
-- To try navigation or motion planning, connect smabo-ros to the server (`hub_url:=ws://localhost:9090/`, or `ws://host.docker.internal:9090/` from Docker). Give it the same map as the simulator's world and you can navigate right away. Navigation mode switches automatically to the robot setup with the drive base and an LD19 (`mount:=dg01d_e`).
+- To try navigation or motion planning, connect smabo-ros to the server (`hub_url:=ws://localhost:9090/`, or `ws://host.docker.internal:9090/` from Docker). Give it the same map as the simulator's world and you can navigate right away. Start smabo-ros with the robot configuration that has the drive base and an LD19, `SMABO_ROBOT=mobile` (`mount: dg01d_e`).
 
 ```bash
 cd ../smabo-ros
-docker compose run --rm smabo-ros ros2 launch smabo_bringup bringup.launch.py \
-  hub_url:=ws://host.docker.internal:9090/ \
-  mode:=nav map:=/opt/smabo_ws/src/smabo-ros/smabo_navigation/maps/sim_room.yaml
+SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090/ \
+  SMABO_MAP=/opt/smabo_ws/src/smabo-ros/smabo_navigation/maps/sim_room.yaml docker compose up
 ```
 
-If you start it without `mode:=nav`, pressing "Start Navigation" in the "Navigation" tab of smabo-ros's control screen (open `http://localhost:9091/` in a browser) gets you to the same state.
+If you start it without `SMABO_MAP`, pressing "Start Navigation" in the "Navigation" tab of smabo-ros's control screen gets you to the same state.
 
 The ports are the same as on the real robot.
 
