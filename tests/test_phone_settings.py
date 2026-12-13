@@ -58,7 +58,8 @@ def test_settings_change_behaviour():
     s.apply({"sensors": {"imu": {"enabled": False}}})
     phone.publish_imu(0.05)
     assert not any("/app/imu/data" in f for f in sent)
-    say = lambda t: phone.on_message(json.dumps({"op": "publish", "topic": "/speech/say", "msg": {"data": t}}))  # noqa: E731
+    say = lambda t: phone.on_message(json.dumps(  # noqa: E731
+        {"op": "publish", "topic": "/speech/say", "msg": {"data": json.dumps({"id": t, "text": t})}}))
     s.apply({"speech": {"bubble": False, "tts": False}})
     say("やあ")
     assert phone.face.state.bubble in ("", None)

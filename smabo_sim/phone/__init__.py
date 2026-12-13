@@ -49,7 +49,7 @@ import numpy as np
 
 from .. import __version__
 from ..protocol import (APP_ADVERTISE, APP_PREFIX, APP_SUBSCRIBE, SERVER_PATH, hello_msg,
-                        server_info, server_info_warning)
+                        parse_goal, result_msg, server_info, server_info_warning)
 from ..world import Pose2D
 from . import voice
 from .face import Face
@@ -107,6 +107,7 @@ class SimPhone:
         self.config_url = ""                  # our REST /config, announced on /app/phone/config_url
         self.settings_json: Callable[[], dict] | None = None   # set by PhoneSettings' owner
         self._last_said = ""
+        self._say_goal: str | None = None        # the /speech/say command being read aloud
         self._protocol_warning: str | None = None
         if getattr(engine, "has_phone", False):
             render = lambda: self.engine.render_phone_camera()    # noqa: E731 (engine changes with the model)
@@ -191,28 +192,19 @@ class SimPhone:
                 self.ext_connected = ext
                 self.apply_camera_route()
             return
-        if topic == "/expression":
-            name = msg.get("data")
-            if isinstance(name, str) and name.strip():
-                if self.face.set_expression_by_name(name):
-                    self.publish_settings()
-                else:
-                    log.warning("unknown expression %r (ignored)", name)
+        if topic in ("/speech/say", "/expression"):
+            goal = parse_goal(msg)                  # {"id", <args>}; anything else is not a command
+            if goal is None:
+                return
+            gid, args = goal
+            if topic == "/speech/say":
+                self._say(str(args.get("text", "")), gid)
+            else:
+                self._set_expression(str(args.get("name", "")), gid)
         elif topic == "/look_at":
             pose = msg.get("pose", msg) or {}
             p = pose.get("position") or {}
             self.face.look_at(float(p.get("x", 1.0)), float(p.get("y", 0.0)), float(p.get("z", 0.0)))
-        elif topic == "/speech/say":
-            text = str(msg.get("data", ""))
-            if not text.strip():
-                return
-            # app: drop a repeat of the previous text (e.g. vision saying the same QR every frame)
-            if self.cfg.get("phone.speech.ignore_repeated", True) and text == self._last_said:
-                return
-            self._last_said = text
-            if self.cfg.get("phone.speech.bubble", True):
-                self.face.say(text)
-            self.speaker.speak(text)            # app: if (settings.ttsEnabled) tts.speak(text)
         elif topic == "/webrtc/answer" and self.camera is not None:
             asyncio.ensure_future(self.camera.handle_answer(msg))
         elif topic == "/webrtc/preview" and self.previews is not None:
@@ -221,6 +213,61 @@ class SimPhone:
             asyncio.ensure_future(self.previews.handle_answer(msg))
         elif topic == "/webrtc/web_ice" and self.previews is not None:
             asyncio.ensure_future(self.previews.handle_ice(msg))
+
+    def _result(self, topic: str, gid: str, status: str, reason: str | None = None) -> None:
+        self.publish(topic, result_msg(gid, status, reason))
+
+    def _set_expression(self, name: str, gid: str) -> None:
+        """``/expression``, answered on ``/expression/result``, like smabo-app."""
+        res = (lambda *a: self._result("/expression/result", gid, *a))
+        if not name.strip():
+            res("rejected", "empty")
+        elif self.face.set_expression_by_name(name):
+            self.publish_settings()
+            res("succeeded")
+        else:
+            log.warning("unknown expression %r (ignored)", name)
+            res("rejected", "unknown_name")
+
+    def _say(self, text: str, gid: str) -> None:
+        """``/speech/say``, answered on ``/speech/say/result``, like smabo-app's _sayWithResult."""
+        res = (lambda g, *a: self._result("/speech/say/result", g, *a))
+        if not text.strip():
+            res(gid, "rejected", "empty")
+            return
+        # app: drop a repeat of the previous text (e.g. vision saying the same QR every frame)
+        if self.cfg.get("phone.speech.ignore_repeated", True) and text == self._last_said:
+            res(gid, "rejected", "repeated")
+            return
+        self._last_said = text
+        if self.cfg.get("phone.speech.bubble", True):
+            self.face.say(text)
+        if not (self.speaker.enabled and self.speaker.available):
+            res(gid, "rejected", "tts_off")         # app: TTS off (here also: no synthesizer)
+            return
+        previous, self._say_goal = self._say_goal, gid
+        if previous:
+            res(previous, "aborted", "preempted")
+        if not self.speaker.speak(text):
+            self._say_goal = None
+            res(gid, "aborted", "stopped")
+            return
+        res(gid, "accepted")
+        proc = self.speaker.process
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:                        # no loop (tests): nothing waits for the end
+            return
+        asyncio.ensure_future(self._await_said(gid, proc))
+
+    async def _await_said(self, gid: str, proc) -> None:
+        """Report the goal's end when the synthesizer process exits."""
+        while proc is not None and proc.poll() is None:
+            await asyncio.sleep(0.05)
+        if self._say_goal == gid:
+            self._say_goal = None
+            ok = proc is not None and proc.poll() == 0
+            self._result("/speech/say/result", gid, "succeeded" if ok else "aborted", None if ok else "stopped")
 
     # ------------------------------------------------------------------ #
     # periodic work
