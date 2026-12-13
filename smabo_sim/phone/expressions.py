@@ -196,10 +196,6 @@ class FaceRest:
         if isinstance(saved, list) and saved:
             try:
                 loaded = list(map(expression_from_json, saved))
-                names: list[str] = []
-                for x in loaded:                     # names are unique (older saves may repeat)
-                    x.name = unique_name(x.name, names)
-                    names.append(x.name)
                 face.expressions = {x.id: x for x in loaded}
                 face.set_expression(face.state.expression)
             except (KeyError, TypeError, ValueError):

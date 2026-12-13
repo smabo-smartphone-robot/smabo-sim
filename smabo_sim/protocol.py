@@ -39,3 +39,22 @@ def server_info_warning(msg: dict, client: str) -> str | None:
         return None
     return (f"protocol mismatch: server {info.get('server')} {info.get('version')} speaks "
             f"{protocol}, {client} speaks {PROTOCOL_VERSION}")
+
+
+def parse_goal(msg: dict) -> tuple[str, dict] | None:
+    """A command goal (``/speech/say/goal`` …: JSON ``{"id", ...}`` in a String) -> (id, args)."""
+    try:
+        goal = json.loads(msg.get("data", ""))
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(goal, dict) or not isinstance(goal.get("id"), str) or not goal["id"]:
+        return None
+    return goal["id"], goal
+
+
+def result_msg(gid: str, status: str, reason: str | None = None) -> dict:
+    """The result of a command goal (``/speech/say/result`` …), as a String message."""
+    body = {"id": gid, "status": status}
+    if reason is not None:
+        body["reason"] = reason
+    return {"data": json.dumps(body)}

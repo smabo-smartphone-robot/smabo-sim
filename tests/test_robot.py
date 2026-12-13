@@ -7,6 +7,7 @@ import pytest
 
 from smabo_sim.config import Config
 from smabo_sim.engines import create_engine
+from smabo_sim.protocol_gen import PROTOCOL_VERSION
 from smabo_sim.robot import SimRobot
 from smabo_sim.world import World
 
@@ -169,12 +170,13 @@ def test_hello_on_connect_and_warning_on_server_protocol_mismatch():
     robot, out, _ = make()
     robot.on_server_connect()
     hello = [f for f in out if f.get("topic") == "/esp32/hello" and f["op"] == "publish"]
-    assert json.loads(hello[0]["msg"]["data"])["protocol"] == 2
+    assert json.loads(hello[0]["msg"]["data"])["protocol"] == PROTOCOL_VERSION
     out.clear()
-    publish(robot, "/server/info", {"data": json.dumps({"protocol": 2, "server": "smabo-hub"})})
+    publish(robot, "/server/info", {"data": json.dumps({"protocol": PROTOCOL_VERSION, "server": "smabo-hub"})})
     assert not [f for f in out if f["op"] == "notice"]
-    publish(robot, "/server/info", {"data": json.dumps({"protocol": 3, "server": "smabo-hub"})})
-    publish(robot, "/server/info", {"data": json.dumps({"protocol": 3, "server": "smabo-hub"})})
+    other = PROTOCOL_VERSION + 1
+    publish(robot, "/server/info", {"data": json.dumps({"protocol": other, "server": "smabo-hub"})})
+    publish(robot, "/server/info", {"data": json.dumps({"protocol": other, "server": "smabo-hub"})})
     notes = [f for f in out if f["op"] == "notice"]
     assert len(notes) == 1 and "protocol mismatch" in notes[0]["message"]   # warned once
 
@@ -188,14 +190,3 @@ def test_encoder_drive_spins_at_the_commanded_rate_despite_min_duty():
         robot.publish_wheel_vel()
     assert robot.engine.pose().yaw - yaw0 == pytest.approx(1.2, rel=0.05)
 
-
-def test_old_brain_settings_are_read_as_server(tmp_path):
-    """An ESP32 config.json from before protocol 2 ("brain", pairing keys)."""
-    from smabo_sim.config import Config
-    p = tmp_path / "config.json"
-    p.write_text(json.dumps({"brain": {"host": "10.0.0.5", "port": 9091, "token": "t", "invite": "i"},
-                             "http": {"relay_key_sha256": "x"}}))
-    cfg = Config(str(p))
-    assert cfg.get("server.host") == "10.0.0.5" and cfg.get("server.port") == 9091
-    assert "brain" not in cfg.data and "token" not in cfg.data["server"]
-    assert "relay_key_sha256" not in cfg.data["http"]

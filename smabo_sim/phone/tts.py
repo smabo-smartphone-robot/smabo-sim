@@ -120,6 +120,11 @@ class Speaker:
         return True
 
     @property
+    def process(self):
+        """The synthesizer process of the current utterance (None when idle)."""
+        return self._proc
+
+    @property
     def speaking(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
 

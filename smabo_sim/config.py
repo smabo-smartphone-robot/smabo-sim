@@ -46,7 +46,6 @@ DEFAULTS: dict[str, Any] = {
     "wifi": {"ssid": "your-ssid", "password": "your-password", "hostname": "smabo-sim"},
     "improv": {"enabled": True, "name": ""},  # BLE Wi-Fi setup; the sim has no BLE
     # The server to connect to: smabo-app, or smabo_hub run on a PC.
-    # (Called "brain" before protocol 2; an old config.json is moved over.)
     "server": {
         "host": "localhost",
         "port": 9090,
@@ -185,23 +184,6 @@ def deep_merge(base: dict, override: dict) -> dict:
     return out
 
 
-def migrate(stored: Any) -> Any:
-    """An ESP32 config.json from before protocol 2: "brain" becomes "server",
-    and what pairing kept (token, invite, relay key) is dropped."""
-    if not isinstance(stored, dict):
-        return stored
-    stored = copy.deepcopy(stored)
-    if isinstance(stored.get("brain"), dict):
-        old = stored.pop("brain")
-        if not isinstance(stored.get("server"), dict):
-            stored["server"] = old
-    for section, keys in (("server", ("token", "invite")), ("http", ("relay_key_sha256",))):
-        if isinstance(stored.get(section), dict):
-            for k in keys:
-                stored[section].pop(k, None)
-    return stored
-
-
 class Config:
     """In-memory config with dot-path access, optionally persisted to a file.
 
@@ -221,7 +203,7 @@ class Config:
         data = DEFAULTS
         if path and os.path.exists(path):
             with open(path, encoding="utf-8") as f:
-                data = deep_merge(data, migrate(json.load(f)))
+                data = deep_merge(data, json.load(f))
         self.data: dict[str, Any] = deep_merge(data, overrides or {})
 
     def get(self, dotted: str, default: Any = None) -> Any:
@@ -235,7 +217,7 @@ class Config:
 
     def update(self, patch: dict) -> None:
         """Deep-merge a patch (same semantics as the ESP32 ``Config.update``)."""
-        self.data = deep_merge(self.data, migrate(patch))
+        self.data = deep_merge(self.data, patch)
         self.save()
 
     def save(self) -> None:

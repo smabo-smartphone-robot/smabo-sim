@@ -2,7 +2,7 @@
 
 Imported by smabo_sim/protocol.py."""
 
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 
 ESP32_PREFIX = "/esp32"
 ESP32_ADVERTISE = (
@@ -38,6 +38,8 @@ APP_ADVERTISE = (
     ("/app/cmd_vel",           "geometry_msgs/msg/Twist"),
     ("/app/servo/command",     "trajectory_msgs/msg/JointTrajectory"),
     ("/app/hello",             "std_msgs/msg/String"),
+    ("/app/speech/say/result", "std_msgs/msg/String"),
+    ("/app/expression/result", "std_msgs/msg/String"),
 )
 APP_SUBSCRIBE = (
     ("/expression",        "std_msgs/msg/String"),

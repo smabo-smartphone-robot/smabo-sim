@@ -50,8 +50,8 @@ def fake_say(monkeypatch):
 def test_speech_say_is_read_aloud_and_interrupts(fake_say):
     sent = []
     phone, _, _ = make_phone(sent)
-    phone.handle("/speech/say", {"data": "こんにちは"})
-    phone.handle("/speech/say", {"data": "さようなら"})
+    phone.handle("/speech/say", _goal(id="1", text="こんにちは"))
+    phone.handle("/speech/say", _goal(id="2", text="さようなら"))
     first, second = fake_say.started
     assert first.cmd == ["say", "-v", "Kyoko", "--", "こんにちは"]
     assert not first.alive and second.alive                     # like tts.stop() + speak()
@@ -61,7 +61,7 @@ def test_speech_say_is_read_aloud_and_interrupts(fake_say):
 
 def test_muted_phone_only_shows_the_bubble(fake_say):
     phone, _, _ = make_phone([], tts={"enabled": False})
-    phone.handle("/speech/say", {"data": "やあ"})
+    phone.handle("/speech/say", _goal(id="1", text="やあ"))
     assert fake_say.started == [] and phone.face.state.bubble == "やあ"
 
 
@@ -186,3 +186,63 @@ def test_speech_endpoint(monkeypatch):
             assert "Talk to the robot" in await (await c.get("/phone")).text()
 
     asyncio.run(go())
+
+
+# ---- results of /speech/say and /expression ------------------------------ #
+def _results(sent, topic):
+    out = []
+    for s in sent:
+        f = json.loads(s)
+        if f.get("topic") == "/app" + topic:
+            out.append(json.loads(f["msg"]["data"]))
+    return out
+
+
+def _goal(**kw):
+    return {"data": json.dumps(kw)}
+
+
+def test_say_goal_reports_accepted_preempted_and_succeeded(fake_say):
+    async def run():
+        sent = []
+        phone, _, _ = make_phone(sent)
+        phone.handle("/speech/say", _goal(id="a", text="こんにちは"))
+        phone.handle("/speech/say", _goal(id="b", text="さようなら"))
+        await asyncio.sleep(0.12)
+        assert _results(sent, "/speech/say/result") == [
+            {"id": "a", "status": "accepted"},
+            {"id": "a", "status": "aborted", "reason": "preempted"},
+            {"id": "b", "status": "accepted"}]
+        fake_say.started[-1].alive = False                     # the synthesizer finished
+        await asyncio.sleep(0.12)
+        assert _results(sent, "/speech/say/result")[-1] == {"id": "b", "status": "succeeded"}
+        assert len(_results(sent, "/speech/say/result")) == 4   # a's stopped process reports nothing
+    asyncio.run(run())
+
+
+def test_say_goal_is_rejected_with_a_reason(fake_say):
+    sent = []
+    phone, _, _ = make_phone(sent, tts={"enabled": False})
+    phone.handle("/speech/say", _goal(id="1", text=" "))
+    phone.handle("/speech/say", _goal(id="2", text="やあ"))
+    phone.handle("/speech/say", _goal(id="3", text="やあ"))   # a repeat (ignore_repeated is on)
+    phone.handle("/speech/say", {"data": "not json"})          # no id: no answer
+    assert _results(sent, "/speech/say/result") == [
+        {"id": "1", "status": "rejected", "reason": "empty"},
+        {"id": "2", "status": "rejected", "reason": "tts_off"},
+        {"id": "3", "status": "rejected", "reason": "repeated"}]
+    assert phone.face.state.bubble == "やあ"                         # still shown, like the app
+
+
+def test_expression_goal_results():
+    sent = []
+    phone, _, _ = make_phone(sent)
+    phone.handle("/expression", _goal(id="1", name="angry"))
+    phone.handle("/expression", _goal(id="2", name="nope"))
+    phone.handle("/expression", _goal(id="3", name=""))
+    phone.handle("/expression", {"data": "sad"})                    # no id: not a command
+    assert _results(sent, "/expression/result") == [
+        {"id": "1", "status": "succeeded"},
+        {"id": "2", "status": "rejected", "reason": "unknown_name"},
+        {"id": "3", "status": "rejected", "reason": "empty"}]
+    assert phone.face.expression.name == "Angry"

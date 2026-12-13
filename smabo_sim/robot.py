@@ -278,7 +278,7 @@ class SimRobot:
         hw = [k for k in ("i2c", "pca9685", "wifi") if k in patch]
         if hw:
             self.notice("smabo-sim: ignoring hardware settings (no effect in simulation): " + ", ".join(hw))
-        if ("server" in patch or "brain" in patch) and self.on_server_settings_changed:
+        if "server" in patch and self.on_server_settings_changed:
             self.on_server_settings_changed()
         self.sync_config_to_server()
 

@@ -7,6 +7,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from smabo_sim.config import Config
 from smabo_sim.engines import create_engine
+from smabo_sim.protocol_gen import PROTOCOL_VERSION
 from smabo_sim.http_api import build_sim_app
 from smabo_sim.phone import SimPhone, device_axes
 from smabo_sim.phone.face import EXPRESSIONS, Face, gaze_from_look_at
@@ -95,13 +96,13 @@ def test_phone_subscribes_like_the_app_and_handles_topics():
         "/webrtc/web_answer", "/webrtc/web_ice", "/vision/config", "/config", "/joint_states",
         "/server/info"}
     hello = [o for o in ops if o.get("topic") == "/app/hello" and o["op"] == "publish"]
-    assert json.loads(hello[0]["msg"]["data"])["protocol"] == 2
-    phone.on_message(json.dumps({"op": "publish", "topic": "/expression", "msg": {"data": " angry "}}))
+    assert json.loads(hello[0]["msg"]["data"])["protocol"] == PROTOCOL_VERSION
+    phone.on_message(json.dumps({"op": "publish", "topic": "/expression", "msg": {"data": '{"id": "1", "name": " angry "}'}}))
     phone.on_message(json.dumps({"op": "publish", "topic": "/look_at", "msg": {
         "header": {}, "pose": {"position": {"x": 1.0, "y": 0.5, "z": 0.0}}}}))
-    phone.on_message(json.dumps({"op": "publish", "topic": "/speech/say", "msg": {"data": "やあ"}}))
+    phone.on_message(json.dumps({"op": "publish", "topic": "/speech/say", "msg": {"data": '{"id": "2", "text": "やあ"}'}}))
     assert phone.face.expression.name == "Angry"
-    for ignored in ({"data": 3}, {"data": "nope"}, {"data": ""}):    # by name only; unknown: no change
+    for ignored in ({"data": 3}, {"data": "angry"}, {"data": '{"id": "3", "name": "nope"}'}):  # no id / unknown: no change
         phone.on_message(json.dumps({"op": "publish", "topic": "/expression", "msg": ignored}))
         assert phone.face.expression.name == "Angry"
     assert phone.face.state.target == pytest.approx([-0.5, 0.0])

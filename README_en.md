@@ -204,7 +204,7 @@ There are two engines: `kinematic` (kinematics, the default) and `mujoco` (physi
 ### Differences from the ESP32 (intentional)
 - Header timestamps use the host's real time (the ESP32 uses milliseconds since boot).
 - Hardware settings (pins, I2C, Wi-Fi) are kept but have no effect. Changing them returns a notice.
-- The default settings are changed so it works right away (server at `localhost`, encoder driving and LiDAR on). The settings use the ESP32's names, `server.*` (a protocol 1 `config.json` with `brain.*` is read too). The HTTP port is 80 like the ESP32, but 8080 where 80 cannot be opened.
+- The default settings are changed so it works right away (server at `localhost`, encoder driving and LiDAR on). The settings use the ESP32's names, `server.*`. The HTTP port is 80 like the ESP32, but 8080 where 80 cannot be opened.
 - The simulator-only pages (`/view`, `/phone`) are on a separate port (8090) from REST. The REST port has only the ESP32's endpoints.
 - `/config` on port 80 contains only the ESP32's settings. The simulator's settings (`sim.*`, `view.*`) and the phone's settings (`phone.*`) are not shown, and if POSTed they are ignored with a notice. Change the phone's settings through the phone's REST API (8081).
 

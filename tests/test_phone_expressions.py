@@ -138,9 +138,9 @@ def test_phone_rest_face_routes():
     asyncio.run(go())
 
 
-def test_an_old_image_shape_is_ignored():
+def test_an_unknown_shape_is_ignored():
     x = Face(seed=0).expressions[1]
-    assert apply_patch(x, {"left_eye": {"shape": "image"}}) == ["left_eye.shape"]
+    assert apply_patch(x, {"left_eye": {"shape": "nope"}}) == ["left_eye.shape"]
     assert x.left.shape == "round"
 
 
@@ -152,8 +152,3 @@ def test_names_are_unique_ignoring_case():
     assert face.face.expressions[new].name == "ANGRY (copy)"
     assert face.face.expressions[face.add(copy_of=3)].name == "ANGRY (copy) 2"
     assert face.face.expressions[face.add(None, {"name": "sleepy"})].name == "Expression"
-    # an older save that repeats a name loads with unique names
-    saved = [dict(x, name="Same") for x in face.list()["expressions"][:2]]
-    cfg.update({"phone": {"face": {"expressions": saved}}})
-    again = FaceRest(cfg, Face(seed=0))
-    assert [x.name for x in again.face.expressions.values()] == ["Same", "Same 2"]
