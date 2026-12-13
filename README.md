@@ -57,7 +57,7 @@ docker compose run --rm smabo-ros ros2 launch smabo_bringup bringup.launch.py \
   mode:=nav map:=/opt/smabo_ws/src/smabo-ros/smabo_navigation/maps/sim_room.yaml
 ```
 
-`mode:=nav` を付けずに起動した場合は、smabo-web の「Navigation」タブで「Start Navigation」を押すと同じ状態になります（「ROS のホスト」には smabo-ros の rosbridge の場所を入れます）。
+`mode:=nav` を付けずに起動した場合は、smabo-ros の操作画面（ブラウザで `http://localhost:9091/` を開きます）の「Navigation」タブで「Start Navigation」を押すと同じ状態になります。
 
 ポートは実機と同じ構成です。
 

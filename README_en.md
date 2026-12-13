@@ -55,7 +55,7 @@ docker compose run --rm smabo-ros ros2 launch smabo_bringup bringup.launch.py \
   mode:=nav map:=/opt/smabo_ws/src/smabo-ros/smabo_navigation/maps/sim_room.yaml
 ```
 
-If you start it without `mode:=nav`, pressing "Start Navigation" in smabo-web's "Navigation" tab gets you to the same state (put smabo-ros's rosbridge address in "ROS host").
+If you start it without `mode:=nav`, pressing "Start Navigation" in the "Navigation" tab of smabo-ros's control screen (open `http://localhost:9091/` in a browser) gets you to the same state.
 
 The ports are the same as on the real robot.
 
