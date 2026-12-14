@@ -172,7 +172,7 @@ smabo-sim reproduces not only the ESP32 but also the phone in the front holder (
 | `--host` / `--port` | Where the server is: smabo-app, or smabo_hub on a PC (default `localhost:9090`) |
 | `--config my.json` | Overlays settings in the same format as the ESP32's `config.json`, so you can use your real robot's dimensions and servo settings |
 | `--save` | Writes settings changed over REST back to the `--config` file (like the ESP32 saving to flash) |
-| `--world w.yaml` | The world (default: the bundled `smabo_sim/worlds/room.yaml`; `room_vslam.yaml` has textured floor and walls, for trying camera-based odometry, `odom:=vio`) |
+| `--world w.yaml` | The world (default: the bundled `smabo_sim/worlds/room.yaml`) |
 | `--http-port` | Port of the REST API (default 80, same as the ESP32; 8080 if it cannot be opened) |
 | `--view-port` | Port of the simulator-only pages (`/view`, `/phone`) (default 8090) |
 | `--engine` | `kinematic` (default) or `mujoco` |
