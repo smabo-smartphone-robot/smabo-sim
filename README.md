@@ -174,7 +174,7 @@ smabo-sim は ESP32 だけでなく、前面ホルダーに挿したスマホ（
 | `--host` / `--port` | サーバー（smabo-app、または PC の smabo_hub）の場所（既定 `localhost:9090`） |
 | `--config my.json` | ESP32 の `config.json` と同じ形式の設定を重ねる。実機の寸法やサーボ設定をそのまま使える |
 | `--save` | REST で変えた設定を `--config` のファイルに書き戻す（ESP32 のフラッシュ保存と同じ） |
-| `--world w.yaml` | ワールド（既定は同梱の `smabo_sim/worlds/room.yaml`。床と壁に模様を付けた `room_vslam.yaml` は、カメラを使うオドメトリ（`odom:=vio`）を試すとき用） |
+| `--world w.yaml` | ワールド（既定は同梱の `smabo_sim/worlds/room.yaml`） |
 | `--http-port` | REST API のポート（既定 80、ESP32 と同じ。開けないときは 8080） |
 | `--view-port` | シミュレータだけの画面（`/view`・`/phone`）のポート（既定 8090） |
 | `--engine` | `kinematic`（既定）または `mujoco` |

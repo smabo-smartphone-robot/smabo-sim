@@ -85,7 +85,7 @@ MODELS: dict[str, RobotModel] = {m.name: m for m in (
     RobotModel("encmobile", "エンコーダ付", ("encmobile",), mount="tt_motor", breadboard=True,
                encoder=True),
     RobotModel("arm", "ロボットアーム", ("arm", "plan"), arm=True),
-    RobotModel("nav", "ナビゲーション", ("nav", "brainros"), mount="dg01d_e", breadboard=True,
+    RobotModel("nav", "ナビゲーション", ("nav", "ros"), mount="dg01d_e", breadboard=True,
                encoder=True, lidar=True),
     RobotModel("full", "全部入り", (), mount="dg01d_e", arm=True, encoder=True, lidar=True),
 )}
