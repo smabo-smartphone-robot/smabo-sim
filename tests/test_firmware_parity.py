@@ -48,18 +48,29 @@ class _PWM:
         self._duty = d
 
 
-def _load(name: str):
-    """Import one of the board's modules under a private name."""
+def _load(name: str, make=lambda module: module):
+    """Import one of the board's modules under a private name; ``make`` gets it.
+
+    The board's modules import each other flat (``import drivers``)
+    and load the drivers when they are first used, so its folder is importable
+    meanwhile; what that brought in is forgotten.
+    """
     fake = types.ModuleType("machine")
     fake.Pin, fake.PWM = _Pin, _PWM
     saved = sys.modules.get("machine")
+    before = set(sys.modules)
     sys.modules["machine"] = fake
+    sys.path.insert(0, str(ESP32))
     try:
         spec = importlib.util.spec_from_file_location(f"esp32_{name}", ESP32 / f"{name}.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        return module
+        return make(module)
     finally:
+        sys.path.remove(str(ESP32))
+        for other in set(sys.modules) - before - {"machine"}:
+            if str(getattr(sys.modules[other], "__file__", "")).startswith(str(ESP32)):
+                del sys.modules[other]
         if saved is None:
             del sys.modules["machine"]
         else:
@@ -68,8 +79,9 @@ def _load(name: str):
 
 def _signed_duty(motor) -> float:
     """What a board motor is driving, in [-1, 1] (+ forward, 0 coast or brake)."""
-    sign = motor.in1.value() - motor.in2.value()
-    return sign * motor.pwm.duty() / 1023.0
+    hw = getattr(motor, "hw", motor)         # before the drivers were split: the motor itself
+    sign = hw.in1.value() - hw.in2.value()
+    return sign * hw.pwm.duty() / 1023.0
 
 
 DC_KEYS = ("max_linear", "max_angular", "wheel_radius", "wheel_separation", "min_duty", "trim",
@@ -119,7 +131,7 @@ SCENARIOS = {
 def test_drive_matches_the_board(cmds, meas, closed_loop):
     cfg = Config(None)
     cfg.update({"dc": {"kick_ms": 0}})       # the simulator does not model the kick-start
-    board = _load("dc_motors").DiffDrive(cfg)
+    board = _load("dc_motors", lambda m: m.DiffDrive(cfg))
     sim = DriveFirmware(cfg)
     board.set_closed_loop(closed_loop)
     sim.set_closed_loop(closed_loop)
@@ -138,7 +150,7 @@ def test_drive_matches_the_board(cmds, meas, closed_loop):
 def test_trim_matches_the_board(closed_loop):
     cfg = Config(None)
     cfg.update({"dc": {"kick_ms": 0, "trim": 0.04}})
-    board = _load("dc_motors").DiffDrive(cfg)
+    board = _load("dc_motors", lambda m: m.DiffDrive(cfg))
     sim = DriveFirmware(cfg)
     board.set_closed_loop(closed_loop)
     sim.set_closed_loop(closed_loop)
