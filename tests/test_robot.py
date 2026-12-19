@@ -103,7 +103,7 @@ def test_drive_ignored_when_drive_modes_off():
 
 
 def test_servo_command_moves_joint_states():
-    robot, out, clock = make()
+    robot, out, clock = make({"modes": {"servos": True}})
     publish(robot, "/servo/command", {"joint_names": ["arm_joint_1"],
                                       "points": [{"positions": [math.radians(30)],
                                                   "time_from_start": {"sec": 0, "nanosec": 0}}]})
@@ -163,7 +163,7 @@ def test_set_mode_enforces_encoder_over_dc():
 
 
 def test_set_config_rebuilds_servos_keeping_position():
-    robot, _, clock = make()
+    robot, _, clock = make({"modes": {"servos": True}})
     publish(robot, "/servo/command", {"joint_names": ["head_pan"], "points": [{"positions": [math.radians(40)]}]})
     run(robot, clock, 1.0)
     robot.set_config({"servos": {"joints": {"head_pan": {"max_speed": 30}}}})

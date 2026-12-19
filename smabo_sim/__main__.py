@@ -296,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--view-port", type=int, help="simulator-only pages: /view, /phone (default: 8090)")
     r.add_argument("--engine", help="simulation engine: kinematic (default) or mujoco")
     r.add_argument("--model", help="robot for a roadmap step: " + " | ".join(MODELS)
-                   + " (default: full; switchable at /view)")
+                   + " (default: nav; switchable at /view)")
     r.add_argument("--viewer", action="store_true", help="open the MuJoCo 3D viewer (needs --engine mujoco)")
     r.add_argument("--no-phone", action="store_true",
                    help="do not simulate the phone (e.g. a real smabo-app is connected)")
