@@ -49,17 +49,27 @@ class _PWM:
 
 
 def _load(name: str):
-    """Import one of the board's modules under a private name."""
+    """Import one of the board's modules under a private name.
+
+    The board's modules import each other flat (``from motor_tb6612 import …``),
+    so its folder is importable meanwhile; what that brought in is forgotten.
+    """
     fake = types.ModuleType("machine")
     fake.Pin, fake.PWM = _Pin, _PWM
     saved = sys.modules.get("machine")
+    before = set(sys.modules)
     sys.modules["machine"] = fake
+    sys.path.insert(0, str(ESP32))
     try:
         spec = importlib.util.spec_from_file_location(f"esp32_{name}", ESP32 / f"{name}.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
     finally:
+        sys.path.remove(str(ESP32))
+        for other in set(sys.modules) - before - {"machine"}:
+            if str(getattr(sys.modules[other], "__file__", "")).startswith(str(ESP32)):
+                del sys.modules[other]
         if saved is None:
             del sys.modules["machine"]
         else:
@@ -68,8 +78,9 @@ def _load(name: str):
 
 def _signed_duty(motor) -> float:
     """What a board motor is driving, in [-1, 1] (+ forward, 0 coast or brake)."""
-    sign = motor.in1.value() - motor.in2.value()
-    return sign * motor.pwm.duty() / 1023.0
+    hw = getattr(motor, "hw", motor)         # before the drivers were split: the motor itself
+    sign = hw.in1.value() - hw.in2.value()
+    return sign * hw.pwm.duty() / 1023.0
 
 
 DC_KEYS = ("max_linear", "max_angular", "wheel_radius", "wheel_separation", "min_duty", "trim",
