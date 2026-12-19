@@ -243,6 +243,29 @@ class SimRobot:
             "intensities": [],
         })
 
+    def _sensors(self) -> dict[str, dict]:
+        """The distance sensors that are turned on (smabo-esp32/sensors.py)."""
+        return {n: s for n, s in (self.cfg.get("sensors") or {}).items()
+                if isinstance(s, dict) and s.get("driver") and s.get("enabled", True)}
+
+    def publish_ranges(self) -> None:
+        """What the distance sensors in the settings would see, on /range."""
+        for name, spec in self._sensors().items():
+            reach = float(spec.get("max_range", 2.0))
+            yaw = math.radians(float(spec.get("yaw_deg", 0.0)))
+            fov = math.radians(float(spec.get("fov_deg", 0.0)))
+            angles = yaw + (np.linspace(-fov / 2, fov / 2, 15) if fov > 0 else np.zeros(1))
+            r = self.engine.distance(float(spec.get("x", 0.0)), float(spec.get("y", 0.0)),
+                                     float(spec.get("z", 0.05)), angles, reach)
+            self.publish("/range", {
+                "header": {"stamp": ros_stamp(self.wall()), "frame_id": name},
+                "radiation_type": int(spec.get("radiation_type", 0)),
+                "field_of_view": fov,
+                "min_range": float(spec.get("min_range", 0.0)),
+                "max_range": reach,
+                "range": round(reach if r is None else r, 4),
+            })
+
     # ------------------------------------------------------------------ #
     # REST API (same contract as smabo-esp32/http_server.py → Robot)
     # ------------------------------------------------------------------ #
@@ -254,6 +277,13 @@ class SimRobot:
         if isinstance(wifi, dict) and wifi.get("password"):
             data["wifi"] = {**wifi, "password": WIFI_PASSWORD_MASK}   # write-only, like the board
         return data
+
+    def status_json(self) -> dict:
+        """``GET /status`` like the board's: the simulated parts always answer."""
+        on = self.mode("encoder_drive") or None
+        return {"servo_driver": True, "lidar": self.mode("lidar") or None,
+                "encoders": {"left": on, "right": on},
+                "sensors": {n: True for n in self._sensors()}, "modes": self.cfg.get("modes") or {}}
 
     def set_config(self, patch: dict) -> None:
         patch = dict(patch or {})

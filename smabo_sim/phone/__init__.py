@@ -18,6 +18,7 @@ smabo_hub on a PC):
     ``phone.gps.rate``: the robot's world position turned into latitude /
     longitude around ``phone.gps.origin`` (world x = east, y = north), with
     noise of the reported ``accuracy`` (``RosMessages.navSatFix``);
+  * answers ``/camera/snapshot`` with one JPEG of the same camera (the LLM's ``look``);
   * reads ``/speech/say`` aloud with the host's synthesizer (``tts.Speaker``);
   * sends what was said like the app: typed text as recognized speech on
     ``/app/speech/recognized`` (the app recognizes on the phone), the host
@@ -39,6 +40,8 @@ y toward the end with the front camera (``phone.camera_side``).
 from __future__ import annotations
 
 import asyncio
+import base64
+import io
 import json
 import logging
 import math
@@ -60,6 +63,7 @@ log = logging.getLogger(__name__)
 
 SIM_APP_CLIENT = "smabo-sim (app)"
 
+SNAPSHOT_MAX_SIDE = 768     # px, the longer side (smabo-app's)
 GRAVITY = 9.81
 EARTH_RADIUS = 6378137.0     # m, WGS-84 equatorial (local flat-earth approximation)
 
@@ -192,13 +196,15 @@ class SimPhone:
                 self.ext_connected = ext
                 self.apply_camera_route()
             return
-        if topic in ("/speech/say", "/expression"):
+        if topic in ("/speech/say", "/expression", "/camera/snapshot"):
             goal = parse_goal(msg)                  # {"id", <args>}; anything else is not a command
             if goal is None:
                 return
             gid, args = goal
             if topic == "/speech/say":
                 self._say(str(args.get("text", "")), gid)
+            elif topic == "/camera/snapshot":
+                self._snapshot(gid)
             else:
                 self._set_expression(str(args.get("name", "")), gid)
         elif topic == "/look_at":
@@ -216,6 +222,21 @@ class SimPhone:
 
     def _result(self, topic: str, gid: str, status: str, reason: str | None = None) -> None:
         self.publish(topic, result_msg(gid, status, reason))
+
+    def _snapshot(self, gid: str) -> None:
+        """``/camera/snapshot``: one JPEG of the phone's camera, like smabo-app."""
+        topic = "/camera/snapshot/result"
+        if not (getattr(self.engine, "has_phone", False) and self.cfg.get("phone.camera.stream", True)):
+            self._result(topic, gid, "rejected", "camera_off")       # no camera without --engine mujoco
+            return
+        from PIL import Image
+        img = Image.fromarray(self.engine.render_phone_camera())
+        img.thumbnail((SNAPSHOT_MAX_SIDE, SNAPSHOT_MAX_SIDE))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=80)
+        self.publish(topic, {"data": json.dumps({
+            "id": gid, "status": "succeeded", "mime": "image/jpeg",
+            "data": base64.b64encode(buf.getvalue()).decode()})})
 
     def _set_expression(self, name: str, gid: str) -> None:
         """``/expression``, answered on ``/expression/result``, like smabo-app."""

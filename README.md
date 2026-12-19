@@ -28,6 +28,20 @@ flowchart LR
 
 Ubuntu・Windows・macOS で動きます（Python 3.10 以上）。ROS は不要です。前面ホルダーのスマホ（smabo-app）の顔・IMU・カメラも再現します（下の「スマホ」）。
 
+## 動いている様子
+
+| **走行** | **LiDAR** |
+|---|---|
+| ![走行](docs/images/drive.gif)<br/>DC モーターと車輪の摩擦を計算して走る（`mobile`・`encmobile`・`nav`・`full`） | ![LiDAR](docs/images/lidar.gif)<br/>赤い点が、LD06 の光線が当たった所（`nav`・`full`） |
+| **ロボットアーム** | **首振り** |
+| ![ロボットアーム](docs/images/arm.gif)<br/>SG90 のトルク上限つきの位置制御（`arm`・`full`） | ![首振り](docs/images/neck.gif)<br/>首振り台のサーボ `head_pan`（`neck`） |
+| **ハンド** | **顔と発話** |
+| ![ハンド](docs/images/hand.gif)<br/>両手のサーボ `left_hand`・`right_hand`（`hand`） | ![顔と発話](docs/images/face.gif)<br/>スマホの画面に、表情・まばたき・吹き出しを描く（全モデル） |
+| **前面カメラ** | **地図作成（smabo-ros）** |
+| ![前面カメラ](docs/images/camera.gif)<br/>スマホの前面カメラの映像。画像処理のターゲットも写る（全モデル） | ![地図作成（smabo-ros）](https://raw.githubusercontent.com/smabo-smartphone-robot/smabo-ros/main/docs/images/slam.gif)<br/>smabo-ros をつなぐと、SLAM・ナビゲーション・動作計画も試せる |
+
+MuJoCo エンジンの `/view`・`/phone` を録画したものです（LiDAR と地図作成は早送り）。
+
 ## 使い方
 
 まず、つなぐ先のサーバーを PC で動かします。サーバーは smabo-app の中にあるもの（`packages/smabo_hub`）と同じで、smabo-web も配ります。
@@ -62,7 +76,7 @@ SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090/ \
 
 | ポート | 中身 | 実機 |
 |---|---|---|
-| 80（`--http-port`） | REST の設定 API（`GET/POST /config`・`POST /mode`）だけ | ESP32 と同じ |
+| 80（`--http-port`） | REST の設定 API（`GET/POST /config`・`POST /mode`・`GET /status`）だけ | ESP32 と同じ |
 | 8081（`--phone-port`） | スマホの設定 REST API（`GET/POST /config`） | smabo-app と同じ |
 | 8090（`--view-port`） | シミュレータだけの画面：3D 表示 `/view`、スマホの画面とカメラ `/phone` | なし |
 
@@ -80,6 +94,7 @@ SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090/ \
 - 車輪は DC モーターの特性（止まっているときに最大トルク、全開で最高速度）で回り、床との摩擦で進みます。壁を押すと空転して、エンコーダーが数え続けます。
 - キャスターは摩擦のない球、アームは SG90 のトルク上限つきの位置制御サーボです。アームは棚や床に当たると止まります。
 - LiDAR は laser の位置から 360 本の光線を障害物に飛ばします。ビューアーでは、当たった点を赤い点で表示します。
+- ESP32 の設定の `sensors`（自分で足した距離センサー）も、位置・向き・`max_range`・`fov_deg` のとおりに測って `/range` で送ります。ドライバーのファイルは要りません（`driver` は空でない名前なら何でもよい）。高さは `z`（m、既定 0.05）で変えられます。
 - ビューアーを閉じるとシミュレータも終了します。
 
 ### ブラウザで見る（ウィンドウなし）
@@ -104,6 +119,8 @@ SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090/ \
 ```bash
 .venv/bin/python -m smabo_sim --engine mujoco --model hand
 ```
+
+![9 つのモデル](docs/images/models.jpg)
 
 | モデル | ロードマップ | 構成 | ESP32 のモード |
 |---|---|---|---|

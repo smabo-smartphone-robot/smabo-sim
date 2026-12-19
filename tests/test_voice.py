@@ -88,7 +88,7 @@ def test_typed_text_is_sent_as_recognized_speech():
     phone, _, _ = make_phone(sent)
     phone.on_server_connect()
     ops = [json.loads(s) for s in sent]
-    assert {"op": "advertise", "topic": "/app/speech/recognized", "type": "std_msgs/msg/String"} in ops
+    assert {"op": "advertise", "topic": "/app/speech/recognized", "type": "smabo_interfaces/msg/SpeechText"} in ops
     phone.recognized("前に進んで")
     assert json.loads(sent[-1]) == {"op": "publish", "topic": "/app/speech/recognized",
                                     "msg": {"data": "前に進んで"}}
@@ -100,7 +100,7 @@ def test_utterance_is_sent_as_base64_audiodata():
     phone.on_server_connect()
     ops = [json.loads(s) for s in sent]
     assert {"op": "advertise", "topic": "/app/speech/audio",
-            "type": "audio_common_msgs/msg/AudioData"} in ops
+            "type": "smabo_interfaces/msg/SpeechAudio"} in ops
     phone.send_utterance(voice.pcm_to_wav(np.zeros(4410, np.int16), 44100))   # resampled
     frame = json.loads(sent[-1])
     assert frame["topic"] == "/app/speech/audio"

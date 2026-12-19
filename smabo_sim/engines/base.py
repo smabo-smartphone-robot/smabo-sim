@@ -67,6 +67,11 @@ class Engine(ABC):
     def scan(self, angles: np.ndarray, range_min: float, range_max: float) -> np.ndarray:
         """Lidar ranges for ``angles`` (rad, laser frame); 0.0 = no return."""
 
+    @abstractmethod
+    def distance(self, x: float, y: float, z: float, angles: np.ndarray, reach: float) -> float | None:
+        """The nearest thing within ``reach`` m of a point on the robot (m,
+        base_link) along ``angles`` (rad, base_link); None = nothing."""
+
 
 def apply_target_change(t: dict, change: dict) -> None:
     """Apply ``set_target`` keywords to one World target dict: x, y, z (m),

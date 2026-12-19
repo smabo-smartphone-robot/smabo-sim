@@ -40,6 +40,16 @@ def test_post_config_and_mode_answer_ok():
     with_client(t)
 
 
+def test_status_like_the_board():
+    async def t(client, robot):
+        robot.set_mode({"lidar": False, "encoder_drive": True})
+        body = await (await client.get("/status")).json()
+        assert body["servo_driver"] is True and body["lidar"] is None
+        assert body["encoders"] == {"left": True, "right": True}
+        assert body["modes"]["encoder_drive"] is True
+    with_client(t)
+
+
 def test_bad_json_and_unknown_path():
     async def t(client, _robot):
         r = await client.post("/config", data="not json", headers={"Content-Type": "application/json"})
@@ -87,3 +97,25 @@ def test_config_url_uses_the_port_actually_opened():
     assert robot.config_url() == "http://localhost:80"
     robot.http_port = 8080                   # 80 couldn't be opened
     assert robot.config_url() == "http://localhost:8080"
+
+
+def test_phone_camera_page_follows_a_model_change():
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from smabo_sim.http_api import build_sim_app
+
+    def engine(level):
+        return SimpleNamespace(has_phone=True, render_phone_camera=lambda: np.full((8, 8, 3), level, np.uint8))
+
+    async def go():
+        cfg = Config()
+        robot = SimRobot(cfg, create_engine("kinematic", World.load(), cfg), lambda s: None)
+        phone = SimpleNamespace(cfg=SimpleNamespace(get=lambda _k, _d=None: 1000), engine=engine(0), last_screen=None)
+        async with TestClient(TestServer(build_sim_app(robot, phone))) as c:
+            before = await (await c.get("/phone/camera.jpg")).read()
+            phone.engine = engine(255)                  # what switching the model does
+            await asyncio.sleep(0.01)
+            assert await (await c.get("/phone/camera.jpg")).read() != before
+    asyncio.run(go())

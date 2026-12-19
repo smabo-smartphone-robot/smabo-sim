@@ -192,6 +192,7 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
         _every(1.0 / max(cfg.get("encoder.publish_rate", 20.0), 1e-3), lambda _dt: robot.publish_wheel_vel()),
         _every(1.0 / max(cfg.get("servos.joint_states_rate", 20.0), 1e-3), lambda _dt: robot.publish_joint_states()),
         _every(1.0 / max(cfg.get("sim.lidar_rate", 10.0), 1e-3), lambda _dt: robot.publish_scan()),
+        _every(0.1, lambda _dt: robot.publish_ranges()),
         _every(2.0, status),
         _every(5.0, lambda _dt: robot.publish_config_url()),
     ]

@@ -3,7 +3,7 @@
 smabo-app spots the wake word on the phone and recognizes the utterance there
 (``/app/speech/recognized``). When the user chooses to send the audio outside
 instead, it records the utterance (16 kHz mono PCM) until 1.5 s of silence and
-sends it as a WAV on ``/app/speech/audio`` (audio_common_msgs/AudioData; over
+sends it as a WAV on ``/app/speech/audio`` (smabo_interfaces/SpeechAudio; over
 rosbridge the uint8[] is a base64 string) for a program outside the phone to
 transcribe.
 
@@ -73,7 +73,7 @@ def resample_wav(data: bytes, rate: int = SAMPLE_RATE) -> bytes:
 
 
 def audio_msg(wav: bytes) -> dict:
-    """audio_common_msgs/AudioData as rosbridge JSON (uint8[] → base64)."""
+    """smabo_interfaces/SpeechAudio as rosbridge JSON (uint8[] → base64)."""
     return {"data": base64.b64encode(wav).decode("ascii")}
 
 

@@ -100,3 +100,11 @@ class KinematicEngine(Engine):
             r = r + self._rng.normal(0.0, noise, size=r.shape)
         r[~np.isfinite(r) | (r < range_min) | (r > range_max)] = 0.0
         return r
+
+    def distance(self, x: float, y: float, z: float, angles: np.ndarray, reach: float) -> float | None:
+        p = self._pose                  # a flat world: z does not matter
+        ox = p.x + math.cos(p.yaw) * x - math.sin(p.yaw) * y
+        oy = p.y + math.sin(p.yaw) * x + math.cos(p.yaw) * y
+        r = self.world.raycast(ox, oy, np.asarray(angles, dtype=float) + p.yaw, reach)
+        r = r[np.isfinite(r) & (r < reach)]
+        return float(r.min()) if len(r) else None
