@@ -75,7 +75,7 @@ def test_lidar_matches_the_2d_world():
 
 
 def test_arm_servo_follows_target_and_respects_limits():
-    e = engine()
+    e = engine(model="arm")
     e.set_joint_targets({"arm_joint_2": 0.6, "arm_joint_1": 5.0, "head_pan": 1.0})
     for _ in range(100):
         e.step(0.01)

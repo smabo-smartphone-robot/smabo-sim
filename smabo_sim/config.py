@@ -54,8 +54,8 @@ DEFAULTS: dict[str, Any] = {
     "http": {"port": 80},
     "i2c": {"sda": 18, "scl": 5, "freq": 400000},
     "pca9685": {"address": 0x40, "freq": 50},
-    "modes": {
-        "servos": True,
+    "modes": {                   # those of the default model (sim.model)
+        "servos": False,
         "dc_drive": False,
         "encoder_drive": True,
         "lidar": True,
@@ -156,8 +156,8 @@ DEFAULTS: dict[str, Any] = {
     # ---- simulator only -------------------------------------------------
     "sim": {
         "engine": "kinematic",         # kinematic | mujoco
-        "model": "full",                # robot per roadmap step: phone | base | hand | neck | mobile |
-                                        # encmobile | arm | nav | full (smabo_sim/models.py)
+        "model": "nav",                 # robot per roadmap step: phone | base | hand | neck | mobile |
+                                        # encmobile | arm | nav (smabo_sim/models.py)
         "world": "",                    # path to a world YAML ("" = bundled room)
         "view_port": 8090,              # simulator-only pages (/view, /phone); the board has none
         "physics_rate": 100.0,          # Hz

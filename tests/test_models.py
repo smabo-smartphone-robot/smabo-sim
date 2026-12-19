@@ -34,9 +34,15 @@ def test_lookup_by_name_or_roadmap_id():
     assert get_model("encmobile").encoder
     assert get_model("plan").name == "arm"          # 動作計画 uses the arm robot
     assert get_model("imgproc").name == "base"
-    assert get_model(None).name == "full"
+    assert get_model(None).name == "nav"
     with pytest.raises(ValueError):
         get_model("tank")
+
+
+def test_the_defaults_are_those_of_the_default_model():
+    cfg = Config()
+    assert cfg.get("sim.model") == get_model(None).name
+    assert cfg.get("modes") == get_model(None).modes()
 
 
 def test_config_patch_sets_modes_and_enables_only_its_servos():
@@ -121,7 +127,7 @@ def test_view_model_routes():
     async def go():
         async with TestClient(TestServer(build_sim_app(robot, None, switch))) as client:
             j = await (await client.get("/view/models")).json()
-            assert j["current"] == "full" and j["switchable"]
+            assert j["current"] == "nav" and j["switchable"]
             assert [m["name"] for m in j["models"]] == list(MODELS)
             r = await client.post("/view/model", json={"name": "neck"})
             assert r.status == 200 and (await r.json())["current"] == "neck"

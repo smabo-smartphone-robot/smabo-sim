@@ -2,12 +2,33 @@
 
 *[English](./README_en.md) / 日本語*
 
+<p align="center">
+  <img src="docs/images/hero.gif" alt="シミュレーターの中で走り、アームを動かし、話す smabo" width="880"><br>
+  <b>実機がなくても、smabo を走らせ、腕を動かし、話させられる</b>
+</p>
+
 > **smabo（スマボ）** は、手のひらサイズのスマホロボット（スマートフォンロボット）です。手持ちのスマホが顔とセンサーになり、工具なしでブロックのように組み立てられます。
 > このリポジトリは smabo のシミュレータ（ESP32 の代わりに動く）です。使い方は [公式サイト](https://smabo-smartphone-robot.github.io/)、ほかのリポジトリは [smabo-smartphone-robot](https://github.com/smabo-smartphone-robot) を見てください。
 >
 > *smabo is a palm-sized smartphone robot: your phone becomes its face and sensors, and it snaps together without tools. This repository is the simulator that stands in for the ESP32. Guides: [smabo-smartphone-robot.github.io](https://smabo-smartphone-robot.github.io/)*
 
 smabo-esp32 をそのまま置き換えるシミュレータです。ESP32 と**同じプロトコルで、同じ相手**とやり取りするので、サーバー（smabo-app）と smabo-web は何も変えずに使えます。
+
+## 動いている様子
+
+| **走行** | **LiDAR** |
+|---|---|
+| ![走行](docs/images/drive.gif)<br/>DC モーターと車輪の摩擦を計算して走る（`mobile`・`encmobile`・`nav`） | ![LiDAR](docs/images/lidar.gif)<br/>赤い点が、LD06 の光線が当たった所（`nav`） |
+| **ロボットアーム** | **首振り** |
+| ![ロボットアーム](docs/images/arm.gif)<br/>SG90 のトルク上限つきの位置制御（`arm`） | ![首振り](docs/images/neck.gif)<br/>首振り台のサーボ `head_pan`（`neck`） |
+| **ハンド** | **顔と発話** |
+| ![ハンド](docs/images/hand.gif)<br/>両手のサーボ `left_hand`・`right_hand`（`hand`） | ![顔と発話](docs/images/face.gif)<br/>スマホの画面に、表情・まばたき・吹き出しを描く（全モデル） |
+| **前面カメラ** | **地図作成（smabo-ros）** |
+| ![前面カメラ](docs/images/camera.gif)<br/>スマホの前面カメラの映像。画像処理のターゲットも写る（全モデル） | ![地図作成（smabo-ros）](https://raw.githubusercontent.com/smabo-smartphone-robot/smabo-ros/main/docs/images/slam.gif)<br/>smabo-ros をつなぐと、SLAM・ナビゲーション・動作計画も試せる |
+
+MuJoCo エンジンの `/view`・`/phone` を録画したものです（LiDAR と地図作成は早送り）。
+
+## 全体の中での位置
 
 ```mermaid
 flowchart LR
@@ -27,20 +48,6 @@ flowchart LR
 ```
 
 Ubuntu・Windows・macOS で動きます（Python 3.10 以上）。ROS は不要です。前面ホルダーのスマホ（smabo-app）の顔・IMU・カメラも再現します（下の「スマホ」）。
-
-## 動いている様子
-
-| **走行** | **LiDAR** |
-|---|---|
-| ![走行](docs/images/drive.gif)<br/>DC モーターと車輪の摩擦を計算して走る（`mobile`・`encmobile`・`nav`・`full`） | ![LiDAR](docs/images/lidar.gif)<br/>赤い点が、LD06 の光線が当たった所（`nav`・`full`） |
-| **ロボットアーム** | **首振り** |
-| ![ロボットアーム](docs/images/arm.gif)<br/>SG90 のトルク上限つきの位置制御（`arm`・`full`） | ![首振り](docs/images/neck.gif)<br/>首振り台のサーボ `head_pan`（`neck`） |
-| **ハンド** | **顔と発話** |
-| ![ハンド](docs/images/hand.gif)<br/>両手のサーボ `left_hand`・`right_hand`（`hand`） | ![顔と発話](docs/images/face.gif)<br/>スマホの画面に、表情・まばたき・吹き出しを描く（全モデル） |
-| **前面カメラ** | **地図作成（smabo-ros）** |
-| ![前面カメラ](docs/images/camera.gif)<br/>スマホの前面カメラの映像。画像処理のターゲットも写る（全モデル） | ![地図作成（smabo-ros）](https://raw.githubusercontent.com/smabo-smartphone-robot/smabo-ros/main/docs/images/slam.gif)<br/>smabo-ros をつなぐと、SLAM・ナビゲーション・動作計画も試せる |
-
-MuJoCo エンジンの `/view`・`/phone` を録画したものです（LiDAR と地図作成は早送り）。
 
 ## 使い方
 
@@ -120,7 +127,7 @@ SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090/ \
 .venv/bin/python -m smabo_sim --engine mujoco --model hand
 ```
 
-![9 つのモデル](docs/images/models.jpg)
+![8 つのモデル](docs/images/models.jpg)
 
 | モデル | ロードマップ | 構成 | ESP32 のモード |
 |---|---|---|---|
@@ -131,8 +138,7 @@ SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090/ \
 | `mobile` | 移動ロボット | TT モーター台車＋ブレッドボード、エンコーダなし | dc_drive |
 | `encmobile` | エンコーダ付 | 台車＋エンコーダ | encoder_drive |
 | `arm` | ロボットアーム・動作計画 | ベース＋アーム（`arm_joint_1`〜`4`） | servos |
-| `nav` | ナビゲーション・smabo-ros | 台車＋エンコーダ＋LiDAR | encoder_drive, lidar |
-| `full` | （既定） | 台車＋エンコーダ＋LiDAR＋アーム | servos, encoder_drive, lidar |
+| `nav`（既定） | ナビゲーション・smabo-ros | 台車＋エンコーダ＋LiDAR | encoder_drive, lidar |
 
 - 構成は smabo_description の xacro 引数（`arm` / `hand` / `breadboard` / `mount`）と同じ組み合わせで、関節名と軸も同じです。
 - モデルを選ぶと、`sim.model` と ESP32 の `modes` をその構成に合わせ、その構成にあるサーボだけを有効にします（実機でその段階に設定する内容と同じ）。サーバーには新しい config を送り、smabo-web には通知が出ます。
@@ -195,7 +201,7 @@ smabo-sim は ESP32 だけでなく、前面ホルダーに挿したスマホ（
 | `--http-port` | REST API のポート（既定 80、ESP32 と同じ。開けないときは 8080） |
 | `--view-port` | シミュレータだけの画面（`/view`・`/phone`）のポート（既定 8090） |
 | `--engine` | `kinematic`（既定）または `mujoco` |
-| `--model` | ロボットの構成（ロードマップの段階、既定 `full`）。上の「ロードマップごとのモデル」を参照 |
+| `--model` | ロボットの構成（ロードマップの段階、既定 `nav`）。上の「ロードマップごとのモデル」を参照 |
 | `--viewer` | MuJoCo の 3D ビューアーを開く（`--engine mujoco` が必要）。ブラウザで見るだけなら不要（`/view`） |
 | `--no-phone` | スマホ（顔・IMU・GPS・カメラ・音声）を再現しない |
 | `--mute` | `/speech/say` を読み上げない（吹き出しだけ） |

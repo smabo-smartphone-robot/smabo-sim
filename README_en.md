@@ -2,10 +2,31 @@
 
 *English / [日本語](./README.md)*
 
+<p align="center">
+  <img src="docs/images/hero.gif" alt="smabo driving, moving its arm and talking in the simulator" width="880"><br>
+  <b>Drive smabo, move its arm and make it talk, without the robot</b>
+</p>
+
 > **smabo** is a palm-sized smartphone robot: your phone becomes its face and sensors, and it snaps together like blocks without tools.
 > This repository is the simulator that stands in for the ESP32, so you can try smabo without the hardware. Guides: [smabo-smartphone-robot.github.io/en](https://smabo-smartphone-robot.github.io/en/). Other repositories: [smabo-smartphone-robot](https://github.com/smabo-smartphone-robot).
 
 A simulator that is a drop-in replacement for smabo-esp32. It talks **the same protocol to the same peers** as the ESP32, so the server (smabo-app) and smabo-web work without any changes.
+
+## What it looks like
+
+| **Driving** | **LiDAR** |
+|---|---|
+| ![Driving](docs/images/drive.gif)<br/>DC motors and wheel friction are simulated (`mobile`, `encmobile`, `nav`) | ![LiDAR](docs/images/lidar.gif)<br/>Red dots are where the LD06's rays hit (`nav`) |
+| **Robot arm** | **Neck** |
+| ![Robot arm](docs/images/arm.gif)<br/>Position control within the SG90's torque limit (`arm`) | ![Neck](docs/images/neck.gif)<br/>The pan base's servo, `head_pan` (`neck`) |
+| **Hands** | **Face and speech** |
+| ![Hands](docs/images/hand.gif)<br/>The two hand servos, `left_hand` and `right_hand` (`hand`) | ![Face and speech](docs/images/face.gif)<br/>Expressions, blinks and speech bubbles on the phone's screen (every model) |
+| **Front camera** | **Mapping (smabo-ros)** |
+| ![Front camera](docs/images/camera.gif)<br/>The phone's front camera, with the image processing targets (every model) | ![Mapping (smabo-ros)](https://raw.githubusercontent.com/smabo-smartphone-robot/smabo-ros/main/docs/images/slam.gif)<br/>With smabo-ros connected you can also try SLAM, navigation and motion planning |
+
+Recorded from `/view` and `/phone` with the MuJoCo engine (LiDAR and mapping are sped up).
+
+## Where it fits
 
 ```mermaid
 flowchart LR
@@ -25,20 +46,6 @@ flowchart LR
 ```
 
 It runs on Ubuntu, Windows and macOS (Python 3.10 or later). ROS is not needed. It also reproduces the phone in the front holder (smabo-app): its face, IMU and camera (see "The phone" below).
-
-## What it looks like
-
-| **Driving** | **LiDAR** |
-|---|---|
-| ![Driving](docs/images/drive.gif)<br/>DC motors and wheel friction are simulated (`mobile`, `encmobile`, `nav`, `full`) | ![LiDAR](docs/images/lidar.gif)<br/>Red dots are where the LD06's rays hit (`nav`, `full`) |
-| **Robot arm** | **Neck** |
-| ![Robot arm](docs/images/arm.gif)<br/>Position control within the SG90's torque limit (`arm`, `full`) | ![Neck](docs/images/neck.gif)<br/>The pan base's servo, `head_pan` (`neck`) |
-| **Hands** | **Face and speech** |
-| ![Hands](docs/images/hand.gif)<br/>The two hand servos, `left_hand` and `right_hand` (`hand`) | ![Face and speech](docs/images/face.gif)<br/>Expressions, blinks and speech bubbles on the phone's screen (every model) |
-| **Front camera** | **Mapping (smabo-ros)** |
-| ![Front camera](docs/images/camera.gif)<br/>The phone's front camera, with the image processing targets (every model) | ![Mapping (smabo-ros)](https://raw.githubusercontent.com/smabo-smartphone-robot/smabo-ros/main/docs/images/slam.gif)<br/>With smabo-ros connected you can also try SLAM, navigation and motion planning |
-
-Recorded from `/view` and `/phone` with the MuJoCo engine (LiDAR and mapping are sped up).
 
 ## Usage
 
@@ -118,7 +125,7 @@ You can choose the robot setup to match the step of the roadmap. Use `--model` a
 .venv/bin/python -m smabo_sim --engine mujoco --model hand
 ```
 
-![The nine models](docs/images/models.jpg)
+![The eight models](docs/images/models.jpg)
 
 | Model | Roadmap step | Setup | ESP32 modes |
 |---|---|---|---|
@@ -129,8 +136,7 @@ You can choose the robot setup to match the step of the roadmap. Use `--model` a
 | `mobile` | Mobile robot | TT motor drive base + breadboard, no encoders | dc_drive |
 | `encmobile` | With encoders | Drive base + encoders | encoder_drive |
 | `arm` | Robot arm, motion planning | Base + arm (`arm_joint_1` to `4`) | servos |
-| `nav` | Navigation, smabo-ros | Drive base + encoders + LiDAR | encoder_drive, lidar |
-| `full` | (default) | Drive base + encoders + LiDAR + arm | servos, encoder_drive, lidar |
+| `nav` (default) | Navigation, smabo-ros | Drive base + encoders + LiDAR | encoder_drive, lidar |
 
 - The setups are the same combinations as the xacro arguments of smabo_description (`arm` / `hand` / `breadboard` / `mount`), with the same joint names and axes.
 - Choosing a model sets `sim.model` and the ESP32's `modes` to match the setup and enables only the servos it has (the same settings you would make on the real robot at that step). A new config is sent to the server, and smabo-web shows a notice.
@@ -193,7 +199,7 @@ smabo-sim reproduces not only the ESP32 but also the phone in the front holder (
 | `--http-port` | Port of the REST API (default 80, same as the ESP32; 8080 if it cannot be opened) |
 | `--view-port` | Port of the simulator-only pages (`/view`, `/phone`) (default 8090) |
 | `--engine` | `kinematic` (default) or `mujoco` |
-| `--model` | The robot setup (roadmap step, default `full`). See "Models for each roadmap step" above |
+| `--model` | The robot setup (roadmap step, default `nav`). See "Models for each roadmap step" above |
 | `--viewer` | Opens the MuJoCo 3D viewer (needs `--engine mujoco`). Not needed to view in a browser (`/view`) |
 | `--no-phone` | Does not reproduce the phone (face, IMU, GPS, camera, speech) |
 | `--mute` | Does not read `/speech/say` aloud (speech bubble only) |

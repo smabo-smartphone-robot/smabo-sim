@@ -3,8 +3,8 @@
 The robot mirrors smabo_description (smabo-ros) for the configuration
 picked by ``sim.model`` (``smabo_sim.models``: one per roadmap step): the same
 link frames, joint names, axes and limits, so joint angles mean exactly what
-they mean in the URDF / MoveIt. The full tree (``full``, i.e. ``mount:=dg01d_e
-arm:=true`` plus the other modules where a model has them):
+they mean in the URDF / MoveIt. All the parts
+a model can have (no model has every one):
 
   [pan_stand_link (fixed on the floor) ─ pan_link ← head_pan (z)]   mount:=neck
   base_link (bottom centre of the base box; free joint only on a chassis,

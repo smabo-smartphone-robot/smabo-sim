@@ -15,7 +15,6 @@ robot as it stands at that step, in smabo_description's terms (xacro args
   encmobile  エンコーダ付                            chassis + encoders (encoder_drive)
   arm        ロボットアーム / 動作計画               base + 3-DOF arm and gripper
   nav        ナビゲーション                          DG01D-E chassis + encoders + LD19 lidar
-  full       (everything)                           DG01D-E chassis + encoders + LD19 + arm
 
 The lidar (LD19) comes with the DG01D-E chassis (``mount:=dg01d_e``), whose
 mount carries it on top of the base.
@@ -87,10 +86,9 @@ MODELS: dict[str, RobotModel] = {m.name: m for m in (
     RobotModel("arm", "ロボットアーム", ("arm", "plan"), arm=True),
     RobotModel("nav", "ナビゲーション", ("nav", "ros"), mount="dg01d_e", breadboard=True,
                encoder=True, lidar=True),
-    RobotModel("full", "全部入り", (), mount="dg01d_e", arm=True, encoder=True, lidar=True),
 )}
 
-DEFAULT_MODEL = "full"
+DEFAULT_MODEL = "nav"
 
 
 def get_model(name: str | None) -> RobotModel:
