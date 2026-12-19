@@ -93,7 +93,7 @@ def test_phone_subscribes_like_the_app_and_handles_topics():
     assert {"op": "advertise", "topic": "/app/gps/fix", "type": "sensor_msgs/msg/NavSatFix"} in ops
     assert {o["topic"] for o in ops if o["op"] == "subscribe"} == {
         "/expression", "/look_at", "/speech/say", "/webrtc/answer", "/webrtc/preview",
-        "/webrtc/web_answer", "/webrtc/web_ice", "/vision/config", "/config", "/joint_states",
+        "/webrtc/web_answer", "/webrtc/web_ice", "/vision/config", "/config", "/joint_states", "/joints", "/camera/snapshot",
         "/server/info"}
     hello = [o for o in ops if o.get("topic") == "/app/hello" and o["op"] == "publish"]
     assert json.loads(hello[0]["msg"]["data"])["protocol"] == PROTOCOL_VERSION
@@ -403,3 +403,34 @@ def test_mujoco_imu_samples_are_evenly_timed_however_late_the_loop_is():
     assert len(t) >= 11
     assert np.diff(t) == pytest.approx(0.01, abs=1e-6)       # 100 Hz, evenly spaced
     assert t[-1] <= clock[0] + 1e-6
+
+
+# ---- /camera/snapshot --------------------------------------------------- #
+def test_snapshot_answers_with_a_jpeg_or_camera_off():
+    import base64
+
+    class _Engine:
+        has_phone = False
+
+        def render_phone_camera(self):
+            return np.zeros((900, 1200, 3), np.uint8)
+
+    sent = []
+    engine = _Engine()
+    phone = SimPhone(Config(), engine, lambda t: sent.append(json.loads(t)))
+    ask = {"data": json.dumps({"id": "h1"})}
+
+    def answer():
+        f = sent.pop()
+        assert f["topic"] == "/app/camera/snapshot/result"
+        return json.loads(f["msg"]["data"])
+
+    phone.handle("/camera/snapshot", ask)
+    assert answer() == {"id": "h1", "status": "rejected", "reason": "camera_off"}
+    engine.has_phone = True
+    phone.handle("/camera/snapshot", ask)
+    r = answer()
+    assert (r["id"], r["status"], r["mime"]) == ("h1", "succeeded", "image/jpeg")
+    from PIL import Image
+    import io
+    assert Image.open(io.BytesIO(base64.b64decode(r["data"]))).size == (768, 576)

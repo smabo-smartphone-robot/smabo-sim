@@ -85,6 +85,25 @@ def test_dc_defaults_match_the_board():
         assert DEFAULTS["encoder"][key] == board["encoder"][key], key
 
 
+def test_distance_sensor_messages_match_the_board():
+    board = _load("sensors")
+    spec = {"driver": "x", "max_range": 3.0, "fov_deg": 20, "radiation_type": 1}
+    from smabo_sim.engines import create_engine
+    from smabo_sim.robot import SimRobot
+    from smabo_sim.world import World
+    cfg = Config(overrides={"sensors": {"front": spec}})
+    world = World.from_dict({"shapes": [{"type": "room", "x": 0, "y": 0, "w": 4, "h": 4}]})
+    robot = SimRobot(cfg, create_engine("kinematic", world, cfg), lambda s: None, wall=lambda: 0.0)
+    sent = []
+    robot.publish = lambda topic, msg: sent.append((topic, msg))
+    robot.publish_ranges()
+    expected = board.range_msg("front", spec, 2.0, 0)
+    assert sent[0][0] == "/range"
+    assert sent[0][1].keys() == expected.keys()
+    for key, value in expected.items():
+        assert sent[0][1][key] == (pytest.approx(value, abs=1e-3) if isinstance(value, float) else value), key
+
+
 # (linear, angular) per step, and the measured wheel speeds (m/s) the encoders report
 SCENARIOS = {
     "forward, wheels lagging": ([(0.1, 0.0)] * 20, (0.05, 0.05)),

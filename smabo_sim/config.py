@@ -112,6 +112,9 @@ DEFAULTS: dict[str, Any] = {
         "range_min": 0.05,
         "range_max": 12.0,
     },
+    # distance sensors, as on the board (smabo-esp32/sensors.py): their place and
+    # reach are simulated, "driver" is not loaded. "z" (m, base_link) is for the simulator.
+    "sensors": {},
     # ---- the browser view (http://localhost:<http.port>/view, MuJoCo) ---
     "view": {"width": 960, "height": 600, "fps": 15.0, "jpeg_quality": 80},
     # ---- the smartphone (smabo-app's part of the robot) -----------------

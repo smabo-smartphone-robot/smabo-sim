@@ -7,6 +7,7 @@ ESP32; 8080 where 80 can't be opened):
     GET  /config           → full live config (JSON, wifi.password shown as "****")
     POST /config  {patch}  → deep-merge a config patch
     POST /mode    {modes}  → enable/disable subsystems
+    GET  /status           → which parts answer now
 
 ``build_sim_app`` — what only the simulator has, on its own port
 (``sim.view_port``, default 8090), so the REST port looks exactly like a board.
@@ -130,10 +131,14 @@ def build_app(robot: SimRobot) -> web.Application:
         robot.set_mode(await _body(request))
         return web.json_response({"ok": True})
 
+    async def get_status(_request: web.Request) -> web.Response:
+        return web.json_response(robot.status_json())
+
     app = _with_cors()
     app.router.add_get("/config", get_config)
     app.router.add_post("/config", post_config)
     app.router.add_post("/mode", post_mode)
+    app.router.add_get("/status", get_status)
     return app
 
 
@@ -234,7 +239,7 @@ def _encode(img, fmt: str) -> bytes:
 
 
 def _add_phone_routes(app: web.Application, phone) -> None:
-    engine = phone.engine
+    # phone.engine each time: it is replaced when the model changes
     fps = max(float(phone.cfg.get("phone.camera.fps", 10.0)), 0.5)
     cache = {"t": -1.0, "jpg": b""}
 
@@ -242,12 +247,12 @@ def _add_phone_routes(app: web.Application, phone) -> None:
         # one render per frame period, shared by every viewer
         now = time.monotonic()
         if now - cache["t"] >= 1.0 / fps:
-            cache["jpg"] = _encode(engine.render_phone_camera(), "JPEG")
+            cache["jpg"] = _encode(phone.engine.render_phone_camera(), "JPEG")
             cache["t"] = now
         return cache["jpg"]
 
     def has_camera() -> bool:
-        return bool(getattr(engine, "has_phone", False))
+        return bool(getattr(phone.engine, "has_phone", False))
 
     async def page(_request):
         return web.Response(text=_PHONE_PAGE, content_type="text/html")

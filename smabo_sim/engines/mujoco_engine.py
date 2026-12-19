@@ -226,6 +226,18 @@ class MujocoEngine(Engine):
         r[(r < range_min) | (r > range_max)] = 0.0
         return r
 
+    def distance(self, x: float, y: float, z: float, angles: np.ndarray, reach: float) -> float | None:
+        base = self.data.body("base_link")
+        R = base.xmat.reshape(3, 3)
+        angles = np.asarray(angles, dtype=float)
+        n = len(angles)
+        dirs = np.stack([np.cos(angles), np.sin(angles), np.zeros(n)], axis=1) @ R.T
+        geomid, dist = np.zeros(n, dtype=np.int32), np.zeros(n)
+        mujoco.mj_multiRay(self.model, self.data, base.xpos + R @ np.array([x, y, z], dtype=float), dirs.ravel(),
+                           _OBSTACLES_ONLY, True, -1, geomid, dist, None, n, reach)
+        r = dist[(geomid >= 0) & (dist >= 0) & (dist < reach)]
+        return float(r.min()) if len(r) else None
+
     # ------------------------------------------------------------------ #
     # phone
     # ------------------------------------------------------------------ #

@@ -26,6 +26,20 @@ flowchart LR
 
 It runs on Ubuntu, Windows and macOS (Python 3.10 or later). ROS is not needed. It also reproduces the phone in the front holder (smabo-app): its face, IMU and camera (see "The phone" below).
 
+## What it looks like
+
+| **Driving** | **LiDAR** |
+|---|---|
+| ![Driving](docs/images/drive.gif)<br/>DC motors and wheel friction are simulated (`mobile`, `encmobile`, `nav`, `full`) | ![LiDAR](docs/images/lidar.gif)<br/>Red dots are where the LD06's rays hit (`nav`, `full`) |
+| **Robot arm** | **Neck** |
+| ![Robot arm](docs/images/arm.gif)<br/>Position control within the SG90's torque limit (`arm`, `full`) | ![Neck](docs/images/neck.gif)<br/>The pan base's servo, `head_pan` (`neck`) |
+| **Hands** | **Face and speech** |
+| ![Hands](docs/images/hand.gif)<br/>The two hand servos, `left_hand` and `right_hand` (`hand`) | ![Face and speech](docs/images/face.gif)<br/>Expressions, blinks and speech bubbles on the phone's screen (every model) |
+| **Front camera** | **Mapping (smabo-ros)** |
+| ![Front camera](docs/images/camera.gif)<br/>The phone's front camera, with the image processing targets (every model) | ![Mapping (smabo-ros)](https://raw.githubusercontent.com/smabo-smartphone-robot/smabo-ros/main/docs/images/slam.gif)<br/>With smabo-ros connected you can also try SLAM, navigation and motion planning |
+
+Recorded from `/view` and `/phone` with the MuJoCo engine (LiDAR and mapping are sped up).
+
 ## Usage
 
 First run the server to connect to on the PC. It is the same server that runs inside smabo-app (`packages/smabo_hub`), and it serves smabo-web too.
@@ -60,7 +74,7 @@ The ports are the same as on the real robot.
 
 | Port | Contents | Real robot |
 |---|---|---|
-| 80 (`--http-port`) | Only the REST settings API (`GET/POST /config`, `POST /mode`) | Same as the ESP32 |
+| 80 (`--http-port`) | Only the REST settings API (`GET/POST /config`, `POST /mode`, `GET /status`) | Same as the ESP32 |
 | 8081 (`--phone-port`) | The phone's settings REST API (`GET/POST /config`) | Same as smabo-app |
 | 8090 (`--view-port`) | Simulator-only pages: the 3D view `/view`, the phone's screen and camera `/phone` | None |
 
@@ -78,6 +92,7 @@ If port 80 cannot be opened (not root on Linux, or another program uses it), 808
 - The wheels turn with the characteristics of a DC motor (maximum torque at standstill, top speed at full duty) and move the robot through friction with the floor. Pushing against a wall makes them spin in place while the encoders keep counting.
 - The caster is a frictionless ball, and the arm uses position-controlled servos with the SG90's torque limit. The arm stops when it hits a shelf or the floor.
 - The LiDAR casts 360 rays from the laser's position to the obstacles. The viewer shows the hit points as red dots.
+- The `sensors` in the ESP32 settings (distance sensors you add) are measured too, from their place, direction, `max_range` and `fov_deg`, and sent on `/range`. No driver file is needed (`driver` can be any name). `z` (m, default 0.05) sets the height.
 - Closing the viewer also ends the simulator.
 
 ### Viewing in a browser (no window)
@@ -102,6 +117,8 @@ You can choose the robot setup to match the step of the roadmap. Use `--model` a
 ```bash
 .venv/bin/python -m smabo_sim --engine mujoco --model hand
 ```
+
+![The nine models](docs/images/models.jpg)
 
 | Model | Roadmap step | Setup | ESP32 modes |
 |---|---|---|---|

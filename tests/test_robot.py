@@ -131,6 +131,25 @@ def test_scan_off_when_lidar_mode_off():
     assert not [f for f in out if f.get("topic") == "/esp32/scan"]
 
 
+@pytest.mark.parametrize("engine", ["kinematic", "mujoco"])
+def test_distance_sensors_in_the_settings_are_simulated(engine):
+    if engine == "mujoco":
+        pytest.importorskip("mujoco")
+    cfg = {"sensors": {"front": {"driver": "x", "x": 0.07, "max_range": 6.0, "fov_deg": 10},
+                       "left": {"driver": "x", "y": 0.08, "yaw_deg": 90, "max_range": 2.0},
+                       "off": {"driver": "x", "enabled": False}}}
+    robot, out, _ = make(cfg)
+    if engine == "mujoco":
+        robot.engine = create_engine("mujoco", robot.engine.world, robot.cfg)
+        robot.engine.step(0.01)
+    robot.publish_ranges()
+    got = {f["msg"]["header"]["frame_id"]: f["msg"] for f in out if f.get("topic") == "/esp32/range"}
+    assert set(got) == {"front", "left"}
+    assert got["front"]["range"] == pytest.approx(4.93, abs=0.01)      # the wall at x = 5
+    assert got["left"]["range"] == got["left"]["max_range"] == 2.0     # nothing in reach
+    assert robot.status_json()["sensors"] == {"front": True, "left": True}
+
+
 def test_ping_is_echoed_on_pong():
     robot, out, _ = make()
     publish(robot, "/ping", {"data": "tok-1"})
