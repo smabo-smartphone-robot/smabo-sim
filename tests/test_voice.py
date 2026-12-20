@@ -82,16 +82,16 @@ def test_wav_round_trip_and_resample():
         voice.wav_to_pcm(b"not a wav")
 
 
-# ---- what was said: /speech/recognized, or audio on /speech/audio ----------- #
+# ---- what was said: /speech_to_text, or audio on /speech/audio ----------- #
 def test_typed_text_is_sent_as_recognized_speech():
     sent = []
     phone, _, _ = make_phone(sent)
     phone.on_server_connect()
     ops = [json.loads(s) for s in sent]
-    assert {"op": "advertise", "topic": "/app/speech/recognized", "type": "smabo_interfaces/msg/SpeechText"} in ops
+    assert {"op": "advertise", "topic": "/app/speech_to_text", "type": "smabo_interfaces/msg/SpeechText"} in ops
     phone.recognized("前に進んで")
-    assert json.loads(sent[-1]) == {"op": "publish", "topic": "/app/speech/recognized",
-                                    "msg": {"data": "前に進んで"}}
+    assert json.loads(sent[-1]) == {"op": "publish", "topic": "/app/speech_to_text",
+                                    "msg": {"text": "前に進んで"}}
 
 
 def test_utterance_is_sent_as_base64_audiodata():
@@ -175,7 +175,7 @@ def test_speech_endpoint(monkeypatch):
         async with TestClient(TestServer(build_sim_app(robot, phone))) as c:
             r = await c.post("/phone/speech", json={"text": "前に進んで"})
             assert (await r.json()) == {"ok": True, "sent": True, "text": True}
-            assert json.loads(sent[-1])["topic"] == "/app/speech/recognized"
+            assert json.loads(sent[-1])["topic"] == "/app/speech_to_text"
             wav = voice.pcm_to_wav(np.zeros(1600, np.int16))
             r = await c.post("/phone/speech", data=wav, headers={"Content-Type": "audio/wav"})
             assert r.status == 200 and json.loads(sent[-1])["topic"] == "/app/speech/audio"
@@ -188,18 +188,18 @@ def test_speech_endpoint(monkeypatch):
     asyncio.run(go())
 
 
-# ---- results of /speech/say and /expression ------------------------------ #
+# ---- results of /speech/say and /robot_face/expression ------------------------------ #
 def _results(sent, topic):
     out = []
     for s in sent:
         f = json.loads(s)
         if f.get("topic") == "/app" + topic:
-            out.append(json.loads(f["msg"]["data"]))
+            out.append(f["msg"])
     return out
 
 
 def _goal(**kw):
-    return {"data": json.dumps(kw)}
+    return kw
 
 
 def test_say_goal_reports_accepted_preempted_and_succeeded(fake_say):
@@ -226,7 +226,7 @@ def test_say_goal_is_rejected_with_a_reason(fake_say):
     phone.handle("/speech/say", _goal(id="1", text=" "))
     phone.handle("/speech/say", _goal(id="2", text="やあ"))
     phone.handle("/speech/say", _goal(id="3", text="やあ"))   # a repeat (ignore_repeated is on)
-    phone.handle("/speech/say", {"data": "not json"})          # no id: no answer
+    phone.handle("/speech/say", {"text": "x"})          # no id: no answer
     assert _results(sent, "/speech/say/result") == [
         {"id": "1", "status": "rejected", "reason": "empty"},
         {"id": "2", "status": "rejected", "reason": "tts_off"},
@@ -237,11 +237,11 @@ def test_say_goal_is_rejected_with_a_reason(fake_say):
 def test_expression_goal_results():
     sent = []
     phone, _, _ = make_phone(sent)
-    phone.handle("/expression", _goal(id="1", name="angry"))
-    phone.handle("/expression", _goal(id="2", name="nope"))
-    phone.handle("/expression", _goal(id="3", name=""))
-    phone.handle("/expression", {"data": "sad"})                    # no id: not a command
-    assert _results(sent, "/expression/result") == [
+    phone.handle("/robot_face/expression", _goal(id="1", name="angry"))
+    phone.handle("/robot_face/expression", _goal(id="2", name="nope"))
+    phone.handle("/robot_face/expression", _goal(id="3", name=""))
+    phone.handle("/robot_face/expression", {"name": "sad"})                    # no id: not a command
+    assert _results(sent, "/robot_face/expression/result") == [
         {"id": "1", "status": "succeeded"},
         {"id": "2", "status": "rejected", "reason": "unknown_name"},
         {"id": "3", "status": "rejected", "reason": "empty"}]

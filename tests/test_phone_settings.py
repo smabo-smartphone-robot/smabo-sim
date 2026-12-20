@@ -59,7 +59,7 @@ def test_settings_change_behaviour():
     phone.publish_imu(0.05)
     assert not any("/app/imu/data" in f for f in sent)
     say = lambda t: phone.on_message(json.dumps(  # noqa: E731
-        {"op": "publish", "topic": "/speech/say", "msg": {"data": json.dumps({"id": t, "text": t})}}))
+        {"op": "publish", "topic": "/speech/say", "msg": {"id": t, "text": t}}))
     s.apply({"speech": {"bubble": False, "tts": False}})
     say("やあ")
     assert phone.face.state.bubble in ("", None)
@@ -77,7 +77,7 @@ def test_phone_announces_its_rest_config_on_connect():
     phone.on_server_connect()
     frames = [json.loads(f) for f in sent]
     assert {"op": "advertise", "topic": "/app/phone/config", "type": "std_msgs/msg/String"} in frames
-    pubs = {f["topic"]: f["msg"]["data"] for f in frames if f.get("op") == "publish"}
+    pubs = {f["topic"]: f["msg"].get("data") for f in frames if f.get("op") == "publish"}
     assert pubs["/app/phone/config_url"] == "http://localhost:8081"
     assert json.loads(pubs["/app/phone/config"])["http"]["port"] == 8081
 

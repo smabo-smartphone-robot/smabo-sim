@@ -9,12 +9,12 @@ editable over the phone's REST API (``/face/expressions``, expressions.py):
     shape rotation, eyelids (``lidTop`` / ``lidBottom``, tilted by ``rotation``)
     in the background colour; with shared eyes the right one mirrors the left;
   * the gaze eases toward its target with ``k = 8 /s`` (pupils move inside the
-    sclera); ``/look_at`` sets the target exactly as ``parseLookAt`` does, and
+    sclera); ``/robot_face/look_at`` sets the target exactly as ``parseLookAt`` does, and
     without one the eyes make random saccades like the app's "Random" mode;
   * blinks every 2-6 s lasting 0.18 s, for expressions that blink;
   * ``/speech/say`` text appears in a bubble for 2.5 + 0.18·len s (≤ 15 s).
 
-Expressions are picked by name (``/expression``, std_msgs/String, ignoring
+Expressions are picked by name (``/robot_face/expression``, std_msgs/String, ignoring
 case); the integer id is internal. A deleted expression falls back to the
 first one, the app's own fallback.
 """
@@ -153,7 +153,7 @@ class FaceState:
 class Face:
     """Animated face. ``tick(dt)`` advances it, ``render()`` draws one frame."""
 
-    FOLLOW_TIMEOUT = 3.0          # s without /look_at → back to random saccades
+    FOLLOW_TIMEOUT = 3.0          # s without /robot_face/look_at → back to random saccades
 
     def __init__(self, width: int = 512, height: int = 256, seed: int | None = None) -> None:
         self.width, self.height = width, height
@@ -183,7 +183,7 @@ class Face:
         return next((x for x in self.expressions.values() if expression_key(x.name) == k), None)
 
     def set_expression_by_name(self, name: str) -> bool:
-        """Show the expression called ``name`` (``/expression``). False if there is none."""
+        """Show the expression called ``name`` (``/robot_face/expression``). False if there is none."""
         x = self.find(name)
         if x is not None:
             self.state.expression = x.id

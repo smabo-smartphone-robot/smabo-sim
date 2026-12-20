@@ -4,7 +4,7 @@
     {
       "key": "name",
       "type": "string",
-      "label": "Name (unique: /expression picks it by name)"
+      "label": "Name (unique: /robot_face/expression picks it by name)"
     },
     {
       "key": "background",
