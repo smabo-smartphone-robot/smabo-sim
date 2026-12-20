@@ -92,18 +92,18 @@ def test_phone_subscribes_like_the_app_and_handles_topics():
     assert {"op": "advertise", "topic": "/app/imu/data", "type": "sensor_msgs/msg/Imu"} in ops
     assert {"op": "advertise", "topic": "/app/gps/fix", "type": "sensor_msgs/msg/NavSatFix"} in ops
     assert {o["topic"] for o in ops if o["op"] == "subscribe"} == {
-        "/expression", "/look_at", "/speech/say", "/webrtc/answer", "/webrtc/preview",
-        "/webrtc/web_answer", "/webrtc/web_ice", "/vision/config", "/config", "/joint_states", "/joints", "/camera/snapshot",
+        "/robot_face/expression", "/robot_face/look_at", "/speech/say", "/webrtc/answer", "/webrtc/preview",
+        "/webrtc/preview/answer", "/webrtc/preview/ice_candidate", "/vision/config", "/config", "/joint_states", "/joint_info", "/camera/snapshot",
         "/server/info"}
     hello = [o for o in ops if o.get("topic") == "/app/hello" and o["op"] == "publish"]
-    assert json.loads(hello[0]["msg"]["data"])["protocol"] == PROTOCOL_VERSION
-    phone.on_message(json.dumps({"op": "publish", "topic": "/expression", "msg": {"data": '{"id": "1", "name": " angry "}'}}))
-    phone.on_message(json.dumps({"op": "publish", "topic": "/look_at", "msg": {
+    assert hello[0]["msg"]["protocol"] == PROTOCOL_VERSION
+    phone.on_message(json.dumps({"op": "publish", "topic": "/robot_face/expression", "msg": {"id": "1", "name": " angry "}}))
+    phone.on_message(json.dumps({"op": "publish", "topic": "/robot_face/look_at", "msg": {
         "header": {}, "pose": {"position": {"x": 1.0, "y": 0.5, "z": 0.0}}}}))
-    phone.on_message(json.dumps({"op": "publish", "topic": "/speech/say", "msg": {"data": '{"id": "2", "text": "やあ"}'}}))
+    phone.on_message(json.dumps({"op": "publish", "topic": "/speech/say", "msg": {"id": "2", "text": "やあ"}}))
     assert phone.face.expression.name == "Angry"
-    for ignored in ({"data": 3}, {"data": "angry"}, {"data": '{"id": "3", "name": "nope"}'}):  # no id / unknown: no change
-        phone.on_message(json.dumps({"op": "publish", "topic": "/expression", "msg": ignored}))
+    for ignored in ({"id": 3, "name": "sad"}, {"name": "sad"}, {"id": "3", "name": "nope"}):  # no id / unknown: no change
+        phone.on_message(json.dumps({"op": "publish", "topic": "/robot_face/expression", "msg": ignored}))
         assert phone.face.expression.name == "Angry"
     assert phone.face.state.target == pytest.approx([-0.5, 0.0])
     assert phone.face.state.bubble == "やあ"
@@ -214,12 +214,12 @@ def test_camera_streams_to_an_outside_webrtc_peer():
         await cam.start()
         topic, msg = offers[-1]
         assert topic == "/webrtc/offer"
-        offer = json.loads(msg["data"])
+        offer = msg
         await peer.setRemoteDescription(RTCSessionDescription(offer["sdp"], offer["type"]))
         answer = await peer.createAnswer()
         await peer.setLocalDescription(answer)
-        await cam.handle_answer({"data": json.dumps({"sdp": peer.localDescription.sdp,
-                                                     "type": peer.localDescription.type})})
+        await cam.handle_answer({"sdp": peer.localDescription.sdp,
+                                                     "type": peer.localDescription.type})
         frame = await asyncio.wait_for(got, timeout=20)
         assert frame.shape == (120, 160, 3)
         assert frame[60, 20, 0] > 200 and frame[60, 140, 0] < 60   # red left half survives encoding
@@ -252,7 +252,7 @@ def test_camera_offers_again_when_nobody_answers(monkeypatch):
 
 
 def test_camera_previews_to_each_smabo_web():
-    """/webrtc/preview → /webrtc/web_offer with the peer id; smabo-web's answer
+    """/webrtc/preview → /webrtc/preview/offer with the peer id; smabo-web's answer
     (and trickled ICE) connects it; preview off closes it."""
     pytest.importorskip("aiortc")
     from aiortc import RTCPeerConnection, RTCSessionDescription
@@ -275,18 +275,18 @@ def test_camera_previews_to_each_smabo_web():
                     got.set_result(frame.to_ndarray(format="rgb24"))
             asyncio.ensure_future(pull())
 
-        await previews.handle_preview({"data": json.dumps({"on": True, "peer": "tab-1"})})
+        await previews.handle_preview({"enabled": True, "peer": "tab-1"})
         topic, msg = offers[-1]
-        offer = json.loads(msg["data"])
-        assert topic == "/webrtc/web_offer" and offer["peer"] == "tab-1" and previews.count == 1
+        offer = msg
+        assert topic == "/webrtc/preview/offer" and offer["peer"] == "tab-1" and previews.count == 1
         await web.setRemoteDescription(RTCSessionDescription(offer["sdp"], offer["type"]))
         await web.setLocalDescription(await web.createAnswer())
-        await previews.handle_answer({"data": json.dumps({"sdp": web.localDescription.sdp,
-                                                          "type": "answer", "peer": "tab-1"})})
-        await previews.handle_ice({"data": json.dumps({"candidate": "junk", "peer": "tab-1"})})  # ignored
+        await previews.handle_answer({"sdp": web.localDescription.sdp,
+                                                          "type": "answer", "peer": "tab-1"})
+        await previews.handle_ice({"candidate": "junk", "peer": "tab-1"})  # ignored
         frame = await asyncio.wait_for(got, timeout=20)
         assert frame[48, 100, 2] > 200 and frame[48, 20, 2] < 60
-        await previews.handle_preview({"data": json.dumps({"on": False, "peer": "tab-1"})})
+        await previews.handle_preview({"enabled": False, "peer": "tab-1"})
         assert previews.count == 0
         await web.close()
 
@@ -313,7 +313,7 @@ def test_camera_goes_outside_only_with_send_video_and_an_ext():
         phone.camera = FakeCam()
         cfg.update({"phone": {"camera": {"send_video": False}}})   # on by default
         info = lambda ext: phone.on_message(json.dumps({"op": "publish", "topic": "/server/info",  # noqa: E731
-                                                        "msg": {"data": json.dumps({"protocol": 2, "ext": ext})}}))
+                                                        "msg": {"protocol": 2, "ext": ext}}))
         info(True)
         await asyncio.sleep(0)
         assert starts == []                       # send_video is off
@@ -418,12 +418,12 @@ def test_snapshot_answers_with_a_jpeg_or_camera_off():
     sent = []
     engine = _Engine()
     phone = SimPhone(Config(), engine, lambda t: sent.append(json.loads(t)))
-    ask = {"data": json.dumps({"id": "h1"})}
+    ask = {"id": "h1"}
 
     def answer():
         f = sent.pop()
         assert f["topic"] == "/app/camera/snapshot/result"
-        return json.loads(f["msg"]["data"])
+        return f["msg"]
 
     phone.handle("/camera/snapshot", ask)
     assert answer() == {"id": "h1", "status": "rejected", "reason": "camera_off"}

@@ -18,7 +18,7 @@ The phone (smabo-app's part):
     GET  /phone/camera.jpg   → one frame from the phone's front camera (MuJoCo)
     GET  /phone/camera.mjpg  → the front camera as an MJPEG stream (MuJoCo)
     POST /phone/speech       → talk to the robot: {"text": "..."} is what the phone
-                               recognized (sent on /app/speech/recognized, like
+                               recognized (sent on /app/speech_to_text, like
                                smabo-app's on-device recognition); {"listen": true}
                                records the host microphone, or a raw audio/wav body,
                                sent on /app/speech/audio for a program outside the

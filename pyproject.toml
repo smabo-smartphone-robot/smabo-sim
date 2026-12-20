@@ -18,7 +18,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 mujoco = ["mujoco>=3.1"]
-webrtc = ["aiortc>=1.9"]
+# cryptography 51.0.1: the DTLS handshake of aiortc never ends, no video comes
+webrtc = ["aiortc>=1.9", "cryptography<51"]
 voice = ["sounddevice>=0.4"]
 
 [project.scripts]

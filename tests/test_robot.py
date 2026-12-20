@@ -46,10 +46,10 @@ def test_rosbridge_connect_advertises_and_subscribes_like_the_esp32():
     robot.on_server_connect()
     adv = {(f["topic"], f["type"]) for f in out if f["op"] == "advertise"}
     sub = {(f["topic"], f["type"]) for f in out if f["op"] == "subscribe"}
-    assert ("/esp32/wheel_vel", "smabo_interfaces/msg/WheelVel") in adv
+    assert ("/esp32/wheel_vels", "smabo_interfaces/msg/WheelVels") in adv
     assert ("/esp32/scan", "sensor_msgs/msg/LaserScan") in adv
     assert ("/cmd_vel", "geometry_msgs/msg/Twist") in sub
-    assert ("/servo/command", "trajectory_msgs/msg/JointTrajectory") in sub
+    assert ("/joint_trajectory", "trajectory_msgs/msg/JointTrajectory") in sub
     assert robot.ws_path() == "/"
 
 
@@ -71,7 +71,7 @@ def test_cmd_vel_drives_and_wheel_vel_reports_speed():
     robot._last_wheel_pub = clock.t
     run(robot, clock, 0.2)
     robot.publish_wheel_vel()
-    wv = [f for f in out if f.get("topic") == "/esp32/wheel_vel"][-1]["msg"]
+    wv = [f for f in out if f.get("topic") == "/esp32/wheel_vels"][-1]["msg"]
     assert wv["left"] == pytest.approx(0.2, rel=1e-3) and wv["right"] == pytest.approx(0.2, rel=1e-3)
     assert wv["dt"] == pytest.approx(0.2)
     assert robot.engine.pose().x == pytest.approx(0.04, rel=1e-2)
@@ -104,7 +104,7 @@ def test_drive_ignored_when_drive_modes_off():
 
 def test_servo_command_moves_joint_states():
     robot, out, clock = make({"modes": {"servos": True}})
-    publish(robot, "/servo/command", {"joint_names": ["arm_joint_1"],
+    publish(robot, "/joint_trajectory", {"joint_names": ["arm_joint_1"],
                                       "points": [{"positions": [math.radians(30)],
                                                   "time_from_start": {"sec": 0, "nanosec": 0}}]})
     run(robot, clock, 1.0)
@@ -164,7 +164,7 @@ def test_set_mode_enforces_encoder_over_dc():
 
 def test_set_config_rebuilds_servos_keeping_position():
     robot, _, clock = make({"modes": {"servos": True}})
-    publish(robot, "/servo/command", {"joint_names": ["head_pan"], "points": [{"positions": [math.radians(40)]}]})
+    publish(robot, "/joint_trajectory", {"joint_names": ["head_pan"], "points": [{"positions": [math.radians(40)]}]})
     run(robot, clock, 1.0)
     robot.set_config({"servos": {"joints": {"head_pan": {"max_speed": 30}}}})
     assert math.degrees(robot.servos.state()["head_pan"]) == pytest.approx(40.0)
@@ -189,13 +189,13 @@ def test_hello_on_connect_and_warning_on_server_protocol_mismatch():
     robot, out, _ = make()
     robot.on_server_connect()
     hello = [f for f in out if f.get("topic") == "/esp32/hello" and f["op"] == "publish"]
-    assert json.loads(hello[0]["msg"]["data"])["protocol"] == PROTOCOL_VERSION
+    assert hello[0]["msg"]["protocol"] == PROTOCOL_VERSION
     out.clear()
-    publish(robot, "/server/info", {"data": json.dumps({"protocol": PROTOCOL_VERSION, "server": "smabo-hub"})})
+    publish(robot, "/server/info", {"protocol": PROTOCOL_VERSION, "server": "smabo-hub"})
     assert not [f for f in out if f["op"] == "notice"]
     other = PROTOCOL_VERSION + 1
-    publish(robot, "/server/info", {"data": json.dumps({"protocol": other, "server": "smabo-hub"})})
-    publish(robot, "/server/info", {"data": json.dumps({"protocol": other, "server": "smabo-hub"})})
+    publish(robot, "/server/info", {"protocol": other, "server": "smabo-hub"})
+    publish(robot, "/server/info", {"protocol": other, "server": "smabo-hub"})
     notes = [f for f in out if f["op"] == "notice"]
     assert len(notes) == 1 and "protocol mismatch" in notes[0]["message"]   # warned once
 

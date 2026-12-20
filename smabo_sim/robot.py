@@ -4,7 +4,7 @@ Mirrors ``smabo-esp32/robot.py``:
 
   * the same advertise / subscribe sets and ``/esp32/config`` push on every
     connect to the server (smabo-app, or smabo_hub on a PC),
-  * the same inbound topics (``/cmd_vel``, ``/servo/command``, ``/ping``),
+  * the same inbound topics (``/cmd_vel``, ``/joint_trajectory``, ``/ping``),
   * the same outbound topics with the ``/esp32`` source prefix,
   * the same mode gating (servos / dc_drive / encoder_drive / lidar),
   * the same ``servos.behavior = "random"`` motion (``random_motion``),
@@ -167,7 +167,7 @@ class SimRobot:
                 ang = (msg.get("angular") or {}).get("z", 0.0)
                 self.drive.set_closed_loop(self.mode("encoder_drive"))
                 self.drive.set_cmd_vel(float(lin), float(ang), now)
-        elif topic == "/servo/command":
+        elif topic == "/joint_trajectory":
             if self.mode("servos"):
                 self.servos.load_trajectory(msg.get("joint_names") or [], msg.get("points") or [], now)
         elif topic == "/ping":
@@ -205,7 +205,7 @@ class SimRobot:
             return
         v_l, v_r = trimmed(d_l / dt, d_r / dt, self.cfg.get("dc.trim", 0.0))
         self.drive.update_speed(v_l, v_r, dt)               # firmware speed control
-        self.publish("/wheel_vel", {"left": v_l, "right": v_r, "dt": dt})
+        self.publish("/wheel_vels", {"left": v_l, "right": v_r, "dt": dt})
 
     def publish_joint_states(self) -> None:
         if not self.mode("servos"):

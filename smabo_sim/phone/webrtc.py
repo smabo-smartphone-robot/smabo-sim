@@ -8,17 +8,17 @@ video source:
   * to smabo-web (``WebPreviews``, one connection per browser tab, keyed by
     its ``peer`` id)::
 
-        web → /webrtc/preview      {data: '{"on": true, "peer": ...}'}
-        sim → /app/webrtc/web_offer {data: '{"sdp": ..., "type": "offer", "peer": ...}'}
-        web → /webrtc/web_answer   {data: '{"sdp": ..., "type": "answer", "peer": ...}'}
-        web → /webrtc/web_ice      {data: '{"candidate": ..., "peer": ...}'}
+        web → /webrtc/preview                {"enabled": true, "peer": ...}
+        sim → /app/webrtc/preview/offer      {"type": "offer", "sdp": ..., "peer": ...}
+        web → /webrtc/preview/answer         {"type": "answer", "sdp": ..., "peer": ...}
+        web → /webrtc/preview/ice_candidate  {"candidate": ..., "peer": ...}
 
   * to a program outside the phone (``CameraStreamer``; smabo-ros's
     webrtc_camera_node turns it into ``/camera/image_raw``), only while one is
     connected and the video is chosen to be sent outside::
 
-        sim → /app/webrtc/offer    {data: '{"sdp": ..., "type": "offer"}'}
-        ext → /webrtc/answer       {data: '{"sdp": ..., "type": "answer"}'}
+        sim → /app/webrtc/offer    {"type": "offer", "sdp": ...}
+        ext → /webrtc/answer       {"type": "answer", "sdp": ...}
 
 aiortc gathers ICE while setting the local description, so our candidates go
 inside the offer SDP and nothing is trickled (smabo-app waits for gathering
@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import asyncio
 import fractions
-import json
 import logging
 import time
 from typing import Callable
@@ -154,8 +153,8 @@ class CameraStreamer:
         offer = await pc.createOffer()
         await pc.setLocalDescription(offer)            # gathers ICE into the SDP
         self.state = "offered"
-        self._publish("/webrtc/offer", {"data": json.dumps(
-            {"sdp": pc.localDescription.sdp, "type": pc.localDescription.type})})
+        self._publish("/webrtc/offer", {
+            "type": pc.localDescription.type, "sdp": pc.localDescription.sdp})
         log.info("WebRTC camera: offer sent outside")
 
         def unanswered() -> None:
@@ -171,8 +170,7 @@ class CameraStreamer:
         from aiortc import RTCSessionDescription
 
         try:
-            data = json.loads(msg.get("data") or "{}")
-            await self._pc.setRemoteDescription(RTCSessionDescription(data["sdp"], data["type"]))
+            await self._pc.setRemoteDescription(RTCSessionDescription(msg["sdp"], msg["type"]))
             log.info("WebRTC camera: answer applied")
         except Exception as e:  # malformed answer: keep waiting / retry later
             log.warning("WebRTC camera: bad answer (%s)", e)
@@ -227,23 +225,14 @@ class WebPreviews:
     def count(self) -> int:
         return len(self._pcs)
 
-    @staticmethod
-    def _data(msg: dict) -> dict | None:
-        try:
-            d = json.loads((msg or {}).get("data") or "{}")
-        except (TypeError, ValueError):
-            return None
-        return d if isinstance(d, dict) else None
-
     async def handle_preview(self, msg: dict) -> None:
-        d = self._data(msg)
-        peer = d.get("peer") if d else None
+        peer = msg.get("peer")
         if not isinstance(peer, str):
             return
         old = self._pcs.pop(peer, None)
         if old is not None:
             await old.close()
-        if d.get("on") is not True or not self.available or not self._enabled():
+        if msg.get("enabled") is not True or not self.available or not self._enabled():
             return
         from aiortc import RTCConfiguration, RTCPeerConnection
 
@@ -261,34 +250,32 @@ class WebPreviews:
         await pc.setLocalDescription(offer)            # gathers ICE into the SDP
         if self._pcs.get(peer) is not pc:
             return                                     # superseded meanwhile
-        self._publish("/webrtc/web_offer", {"data": json.dumps(
-            {"sdp": pc.localDescription.sdp, "type": pc.localDescription.type, "peer": peer})})
+        self._publish("/webrtc/preview/offer", {
+            "type": pc.localDescription.type, "sdp": pc.localDescription.sdp, "peer": peer})
         log.info("WebRTC camera: offer sent to smabo-web (%s)", peer)
 
     async def handle_answer(self, msg: dict) -> None:
-        d = self._data(msg)
-        pc = self._pcs.get(d.get("peer")) if d else None
+        pc = self._pcs.get(msg.get("peer"))
         if pc is None or pc.signalingState != "have-local-offer":
             return
         from aiortc import RTCSessionDescription
 
         try:
-            await pc.setRemoteDescription(RTCSessionDescription(d["sdp"], d["type"]))
+            await pc.setRemoteDescription(RTCSessionDescription(msg["sdp"], msg["type"]))
         except Exception as e:
             log.warning("WebRTC camera: bad answer from smabo-web (%s)", e)
 
     async def handle_ice(self, msg: dict) -> None:
-        d = self._data(msg)
-        pc = self._pcs.get(d.get("peer")) if d else None
-        cand = d.get("candidate") if d else None
+        pc = self._pcs.get(msg.get("peer"))
+        cand = msg.get("candidate")
         if pc is None or not isinstance(cand, str) or not cand.strip():
             return
         from aiortc.sdp import candidate_from_sdp
 
         try:
             c = candidate_from_sdp(cand.split(":", 1)[1] if cand.startswith("candidate:") else cand)
-            c.sdpMid = d.get("sdpMid")
-            c.sdpMLineIndex = d.get("sdpMLineIndex")
+            c.sdpMid = msg.get("sdp_mid")
+            c.sdpMLineIndex = msg.get("sdp_mline_index")
             await pc.addIceCandidate(c)
         except Exception as e:
             log.debug("WebRTC camera: ICE candidate from smabo-web ignored (%s)", e)

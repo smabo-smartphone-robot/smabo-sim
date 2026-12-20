@@ -133,7 +133,7 @@ DEFAULTS: dict[str, Any] = {
         "camera": {"width": 640, "height": 480, "hfov_deg": 60.0, "fps": 20.0, "stream": True,
                    "front": True,      # only the front camera is simulated
                    "send_results": True, "send_video": True},
-        # Odometry (/odom from /wheel_vel) is worked out by the server (smabo-app, or
+        # Odometry (/odom from /wheel_vels) is worked out by the server (smabo-app, or
         # smabo_hub on a PC: --no-odom turns it off there). Kept for the app's settings.
         "odometry": {"enabled": True, "send_odom": True, "send_wheel_vel": True},
         # GPS (/gps/fix, sensor_msgs/NavSatFix) like smabo-app's geolocator stream.
@@ -144,7 +144,7 @@ DEFAULTS: dict[str, Any] = {
                 "accuracy": 3.0},               # m: reported accuracy and noise size
         # /speech/say read aloud on the host (macOS say / espeak-ng), like flutter_tts
         "tts": {"enabled": True, "language": "ja-JP", "voice": "", "rate": 0},
-        # what was said: typed text is sent as recognized (/speech/recognized, like
+        # what was said: typed text is sent as recognized (/speech_to_text, like
         # smabo-app's on-device recognition); the host microphone is recorded and
         # sent as audio (/speech/audio) for a program outside the phone
         "voice": {"enabled": True, "max_seconds": 10.0, "silence_ms": 1500, "silence_rms": 600.0,

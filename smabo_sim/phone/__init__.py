@@ -5,7 +5,7 @@ the phone in the robot's front holder. It connects to the server as its own
 client, as smabo-app does to the server running inside it (here the server is
 smabo_hub on a PC):
 
-  * subscribes ``/expression`` (std_msgs/String, an expression name), ``/look_at``
+  * subscribes ``/robot_face/expression`` (std_msgs/String, an expression name), ``/robot_face/look_at``
     (geometry_msgs/PoseStamped) and ``/speech/say`` (std_msgs/String), and
     animates the face (``face.Face``) on the phone screen in the MuJoCo world;
   * publishes ``/app/imu/data`` (sensor_msgs/Imu, frame ``imu_link``) at
@@ -21,7 +21,7 @@ smabo_hub on a PC):
   * answers ``/camera/snapshot`` with one JPEG of the same camera (the LLM's ``look``);
   * reads ``/speech/say`` aloud with the host's synthesizer (``tts.Speaker``);
   * sends what was said like the app: typed text as recognized speech on
-    ``/app/speech/recognized`` (the app recognizes on the phone), the host
+    ``/app/speech_to_text`` (the app recognizes on the phone), the host
     microphone as audio on ``/app/speech/audio`` (``voice``) for a program
     outside the phone to transcribe;
   * streams what the phone's front camera sees (MuJoCo engine) over WebRTC,
@@ -52,7 +52,7 @@ import numpy as np
 
 from .. import __version__
 from ..protocol import (APP_ADVERTISE, APP_PREFIX, APP_SUBSCRIBE, SERVER_PATH, hello_msg,
-                        parse_goal, result_msg, server_info, server_info_warning)
+                        parse_goal, result_msg, server_info_warning)
 from ..world import Pose2D
 from . import voice
 from .face import Face
@@ -191,12 +191,12 @@ class SimPhone:
             if warning and warning != self._protocol_warning:
                 log.warning(warning)
             self._protocol_warning = warning
-            ext = server_info(msg).get("ext") is True
+            ext = msg.get("ext") is True
             if ext != self.ext_connected:
                 self.ext_connected = ext
                 self.apply_camera_route()
             return
-        if topic in ("/speech/say", "/expression", "/camera/snapshot"):
+        if topic in ("/speech/say", "/robot_face/expression", "/camera/snapshot"):
             goal = parse_goal(msg)                  # {"id", <args>}; anything else is not a command
             if goal is None:
                 return
@@ -207,7 +207,7 @@ class SimPhone:
                 self._snapshot(gid)
             else:
                 self._set_expression(str(args.get("name", "")), gid)
-        elif topic == "/look_at":
+        elif topic == "/robot_face/look_at":
             pose = msg.get("pose", msg) or {}
             p = pose.get("position") or {}
             self.face.look_at(float(p.get("x", 1.0)), float(p.get("y", 0.0)), float(p.get("z", 0.0)))
@@ -215,9 +215,9 @@ class SimPhone:
             asyncio.ensure_future(self.camera.handle_answer(msg))
         elif topic == "/webrtc/preview" and self.previews is not None:
             asyncio.ensure_future(self.previews.handle_preview(msg))
-        elif topic == "/webrtc/web_answer" and self.previews is not None:
+        elif topic == "/webrtc/preview/answer" and self.previews is not None:
             asyncio.ensure_future(self.previews.handle_answer(msg))
-        elif topic == "/webrtc/web_ice" and self.previews is not None:
+        elif topic == "/webrtc/preview/ice_candidate" and self.previews is not None:
             asyncio.ensure_future(self.previews.handle_ice(msg))
 
     def _result(self, topic: str, gid: str, status: str, reason: str | None = None) -> None:
@@ -234,13 +234,13 @@ class SimPhone:
         img.thumbnail((SNAPSHOT_MAX_SIDE, SNAPSHOT_MAX_SIDE))
         buf = io.BytesIO()
         img.save(buf, format="JPEG", quality=80)
-        self.publish(topic, {"data": json.dumps({
+        self.publish(topic, {
             "id": gid, "status": "succeeded", "mime": "image/jpeg",
-            "data": base64.b64encode(buf.getvalue()).decode()})})
+            "data": base64.b64encode(buf.getvalue()).decode()})
 
     def _set_expression(self, name: str, gid: str) -> None:
-        """``/expression``, answered on ``/expression/result``, like smabo-app."""
-        res = (lambda *a: self._result("/expression/result", gid, *a))
+        """``/robot_face/expression``, answered on ``/robot_face/expression/result``, like smabo-app."""
+        res = (lambda *a: self._result("/robot_face/expression/result", gid, *a))
         if not name.strip():
             res("rejected", "empty")
         elif self.face.set_expression_by_name(name):
@@ -415,13 +415,13 @@ class SimPhone:
         })
 
     # ------------------------------------------------------------------ #
-    # voice input (the app: wake word → recognize on the phone → /speech/recognized)
+    # voice input (the app: wake word → recognize on the phone → /speech_to_text)
     # ------------------------------------------------------------------ #
     def recognized(self, text: str) -> None:
         """What the phone recognized after the wake word: ``text`` as is."""
         if not self.cfg.get("phone.voice.enabled", True):
             raise RuntimeError("voice input is disabled (phone.voice.enabled)")
-        self.publish("/speech/recognized", {"data": text})
+        self.publish("/speech_to_text", {"text": text})
         log.info("voice: recognized %r", text)
 
     def send_utterance(self, wav: bytes) -> None:

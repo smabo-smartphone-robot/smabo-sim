@@ -67,7 +67,7 @@ EYE_ATTR = {
 SCHEMA: dict = {
     "schema": 1,
     "expression": [
-        _f("name", "string", "Name (unique: /expression picks it by name)"),
+        _f("name", "string", "Name (unique: /robot_face/expression picks it by name)"),
         _f("background", "color", "Background (also the eyelids)"),
         _f("blink", "bool", "Blink"),
         _f("per_eye", "bool", "Separate left / right eyes"),
