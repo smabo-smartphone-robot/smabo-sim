@@ -239,7 +239,7 @@ class SimRobot:
             "scan_time": scan_time,
             "range_min": rmin,
             "range_max": rmax,
-            "ranges": [round(float(r), 4) for r in ranges],
+            "ranges": [round(float(r), 4) if r > 0 else None for r in ranges],   # None: no return
             "intensities": [],
         })
 
@@ -263,7 +263,7 @@ class SimRobot:
                 "field_of_view": fov,
                 "min_range": float(spec.get("min_range", 0.0)),
                 "max_range": reach,
-                "range": round(reach if r is None else r, 4),
+                "range": None if r is None else round(r, 4),   # None: nothing in reach
             })
 
     # ------------------------------------------------------------------ #

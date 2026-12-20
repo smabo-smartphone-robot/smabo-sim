@@ -146,7 +146,7 @@ def test_distance_sensors_in_the_settings_are_simulated(engine):
     got = {f["msg"]["header"]["frame_id"]: f["msg"] for f in out if f.get("topic") == "/esp32/range"}
     assert set(got) == {"front", "left"}
     assert got["front"]["range"] == pytest.approx(4.93, abs=0.01)      # the wall at x = 5
-    assert got["left"]["range"] == got["left"]["max_range"] == 2.0     # nothing in reach
+    assert got["left"]["range"] is None and got["left"]["max_range"] == 2.0     # nothing in reach
     assert robot.status_json()["sensors"] == {"front": True, "left": True}
 
 

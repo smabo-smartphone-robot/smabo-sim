@@ -30,8 +30,9 @@ The simulation itself, in a browser (no ``--viewer`` window needed; see view.py)
     GET  /view               → page with the 3D view (drag to orbit, wheel to zoom)
 
 smabo-web finds the REST API by itself (the simulator announces it on
-/esp32/config_url, like the board does). Both REST APIs answer anyone, with
-CORS, like the board and smabo-app.
+/esp32/config_url, like the board does). Both REST APIs answer the local network, with
+CORS, like the board and smabo-app; pages of sites outside the local network
+get 403 (origin.py).
 """
 
 from __future__ import annotations
@@ -43,14 +44,21 @@ import time
 
 from aiohttp import web
 
+from .origin import origin_allowed
 from .robot import SimRobot
 from .view import add_view_routes
 
 _CORS = {
-    "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
+    "Vary": "Origin",
 }
+
+
+def _cors(request: web.Request) -> dict[str, str]:
+    origin = request.headers.get("Origin")
+    return {**_CORS, "Access-Control-Allow-Origin": origin} if origin else {}
+
 
 class _BadJson(Exception):
     pass
@@ -90,8 +98,10 @@ def _with_cors() -> web.Application:
     """An app answering like the ESP32 does: CORS on everything, JSON errors."""
     @web.middleware
     async def cors(request: web.Request, handler):
+        if not origin_allowed(request.headers.get("Host"), request.headers.get("Origin")):
+            return web.json_response({"error": "forbidden"}, status=403)
         if request.method == "OPTIONS":
-            return web.Response(status=204, headers=_CORS)
+            return web.Response(status=204, headers=_cors(request))
         try:
             resp = await handler(request)
         except _BadJson:
@@ -101,7 +111,7 @@ def _with_cors() -> web.Application:
         except web.HTTPMethodNotAllowed:
             resp = web.json_response({"error": "not found"}, status=404)   # ESP32 answers 404 too
         if not resp.prepared:  # streams set their headers themselves
-            resp.headers.update(_CORS)
+            resp.headers.update(_cors(request))
         return resp
 
     return web.Application(middlewares=[cors])
@@ -225,7 +235,7 @@ def build_sim_app(robot: SimRobot, phone=None, switch_model=None) -> web.Applica
 
     app = _with_cors()
     app.router.add_get("/", index)
-    add_view_routes(app, lambda: robot.engine, robot.cfg, _CORS, switch_model)
+    add_view_routes(app, lambda: robot.engine, robot.cfg, _cors, switch_model)
     if phone is not None:
         _add_phone_routes(app, phone)
     return app
@@ -274,7 +284,7 @@ def _add_phone_routes(app: web.Application, phone) -> None:
             return web.json_response({"error": "the phone camera needs --engine mujoco"}, status=404)
         resp = web.StreamResponse(headers={
             "Content-Type": "multipart/x-mixed-replace; boundary=frame",
-            "Cache-Control": "no-store", **_CORS})
+            "Cache-Control": "no-store", **_cors(request)})
         await resp.prepare(request)
         try:
             while True:
