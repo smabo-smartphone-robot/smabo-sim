@@ -133,7 +133,7 @@ def test_phone_rest_face_routes():
             assert (await client.get("/face/preview.png?id=99")).status == 404
             assert (await client.get("/face/preview.png")).status == 404
             assert (await client.delete("/face/expressions/9")).status == 200
-            r = await client.options("/face/expressions/1")
+            r = await client.options("/face/expressions/1", headers={"Origin": "http://localhost:5173"})
             assert "DELETE" in r.headers["Access-Control-Allow-Methods"]
     asyncio.run(go())
 

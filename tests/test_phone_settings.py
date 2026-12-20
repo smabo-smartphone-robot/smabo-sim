@@ -86,8 +86,9 @@ def test_phone_rest_api():
     async def go():
         _cfg, phone, s = make()
         async with TestClient(TestServer(build_phone_app(s))) as client:
-            r = await client.get("/config")
-            assert r.status == 200 and r.headers["Access-Control-Allow-Origin"] == "*"
+            r = await client.get("/config", headers={"Origin": "http://localhost:5173"})
+            assert r.status == 200 and r.headers["Access-Control-Allow-Origin"] == "http://localhost:5173"
+            assert (await client.get("/config", headers={"Origin": "http://evil.example"})).status == 403
             assert (await r.json())["app"]["name"] == "smabo-sim"
             r = await client.post("/config", json={"voice": {"wake_word": "ねえ"}, "app": {"name": "x"}})
             assert await r.json() == {"ok": True, "ignored": ["app.name"]}

@@ -22,8 +22,8 @@ def with_client(fn):
 
 def test_get_config_returns_esp32_schema_with_cors():
     async def t(client, _robot):
-        r = await client.get("/config")
-        assert r.status == 200 and r.headers["Access-Control-Allow-Origin"] == "*"
+        r = await client.get("/config", headers={"Origin": "http://localhost:5173"})
+        assert r.status == 200 and r.headers["Access-Control-Allow-Origin"] == "http://localhost:5173"
         body = await r.json()
         assert body["dc"]["wheel_separation"] == 0.13
         assert set(body["modes"]) == {"servos", "dc_drive", "encoder_drive", "lidar"}
@@ -56,14 +56,19 @@ def test_bad_json_and_unknown_path():
         assert r.status == 400 and await r.json() == {"error": "bad json"}
         r = await client.get("/nope")
         assert r.status == 404 and await r.json() == {"error": "not found"}
-        assert r.headers["Access-Control-Allow-Origin"] == "*"
+        assert "Access-Control-Allow-Origin" not in r.headers
     with_client(t)
 
 
 def test_cors_preflight():
     async def t(client, _robot):
-        r = await client.options("/config")
+        page = {"Origin": "http://192.168.1.5:9090"}
+        r = await client.options("/config", headers=page)
         assert r.status == 204 and "POST" in r.headers["Access-Control-Allow-Methods"]
+        assert r.headers["Access-Control-Allow-Origin"] == page["Origin"]
+        for other in ({"Origin": "http://evil.example"}, {"Host": "evil.example"}):     # another site, DNS rebinding
+            r = await client.get("/config", headers=other)
+            assert r.status == 403 and "Access-Control-Allow-Origin" not in r.headers
     with_client(t)
 
 

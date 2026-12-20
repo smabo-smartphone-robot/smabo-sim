@@ -89,7 +89,7 @@ def _jpeg(img, quality: int) -> bytes:
     return buf.getvalue()
 
 
-def add_view_routes(app: web.Application, get_engine, cfg, cors: dict, switch_model=None) -> None:
+def add_view_routes(app: web.Application, get_engine, cfg, cors, switch_model=None) -> None:
     """``get_engine()`` returns the current engine (it is replaced when the
     model changes); ``switch_model(name)`` does that change."""
     width = int(cfg.get("view.width", 960))
@@ -133,7 +133,7 @@ def add_view_routes(app: web.Application, get_engine, cfg, cors: dict, switch_mo
             return need_mujoco()
         resp = web.StreamResponse(headers={
             "Content-Type": "multipart/x-mixed-replace; boundary=frame",
-            "Cache-Control": "no-store", **cors})
+            "Cache-Control": "no-store", **cors(request)})
         await resp.prepare(request)
         try:
             while has_view():

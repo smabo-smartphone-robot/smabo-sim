@@ -218,7 +218,7 @@ smabo-sim reproduces not only the ESP32 but also the phone in the front holder (
 There are two engines: `kinematic` (kinematics, the default) and `mujoco` (physics). `kinematic` works like this:
 - Wheel speeds approach their targets with a first-order lag (`sim.motor_time_constant`).
 - When the base hits a wall, it does not move but the wheels keep turning. The encoders keep counting, so odom drifts as on the real robot.
-- The LD06 casts 360 rays into the world and returns them with noise. Directions with no return are 0.0 (same as the LD06 driver).
+- The LD06 casts 360 rays into the world and returns them with noise. Directions with no return are `null` (same as the LD06 driver).
 - Servos go straight to the commanded angle (arm collisions are not handled).
 
 `mujoco` is `engines/mujoco_model.py` (builds the MJCF with the same dimensions and joints as the URDF) and `engines/mujoco_engine.py`. Other engines can be added by implementing `Engine` in `engines/base.py` and registering it in `engines/__init__.py`.
