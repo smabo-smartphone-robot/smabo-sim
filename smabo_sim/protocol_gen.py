@@ -2,7 +2,7 @@
 
 Imported by smabo_sim/protocol.py."""
 
-PROTOCOL_VERSION = 5
+PROTOCOL_VERSION = 6
 
 ESP32_ENDPOINT = "/esp32"
 ESP32_ADVERTISE = (
