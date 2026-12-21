@@ -106,7 +106,7 @@ def test_apply_model_updates_config_and_tells_the_server():
     robot.apply_model(get_model("hand"))
     frames = [json.loads(s) for s in sent]
     assert any(f.get("op") == "notice" and "hand" in f["message"] for f in frames)
-    snap = next(json.loads(f["msg"]["data"]) for f in frames if f.get("topic") == "/esp32/config")
+    snap = next(json.loads(f["msg"]["data"]) for f in frames if f.get("topic") == "/config")
     assert "sim" not in snap and snap["modes"]["servos"] is True    # board keys only
     assert cfg.get("sim.model") == "hand"
     assert snap["modes"]["encoder_drive"] is False

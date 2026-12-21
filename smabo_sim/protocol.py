@@ -1,17 +1,15 @@
 """What the simulated ESP32 and phone exchange with the server.
 
 Same handshake as the real devices (smabo-esp32's server_link.py, smabo-app's
-ros_compat.dart): connect to ``ws://<server>:9090/`` (smabo-app on the phone,
-or smabo_hub run on a PC), advertise what we publish, subscribe to what we
-read, publish with the source prefix. The tables come from smabo-protocol
+ros_compat.dart): connect to the path of the role, ``ws://<server>:9090/esp32``
+or ``/app`` (smabo-app on the phone, or smabo_hub run on a PC), advertise what
+we publish, subscribe to what we read. The tables come from smabo-protocol
 (protocol_gen.py, generated).
 """
 
 # Topic tables and protocol number, generated from smabo-protocol.
-from .protocol_gen import (APP_ADVERTISE, APP_PREFIX, APP_SUBSCRIBE,  # noqa: F401
-                           ESP32_ADVERTISE, ESP32_PREFIX, ESP32_SUBSCRIBE, PROTOCOL_VERSION)
-
-SERVER_PATH = "/"   # config "server.path" overrides
+from .protocol_gen import (APP_ADVERTISE, APP_ENDPOINT, APP_SUBSCRIBE,  # noqa: F401
+                           ESP32_ADVERTISE, ESP32_ENDPOINT, ESP32_SUBSCRIBE, PROTOCOL_VERSION)
 
 
 def hello_msg(client: str, version: str) -> dict:

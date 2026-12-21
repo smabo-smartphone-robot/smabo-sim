@@ -51,7 +51,7 @@ from typing import Callable
 import numpy as np
 
 from .. import __version__
-from ..protocol import (APP_ADVERTISE, APP_PREFIX, APP_SUBSCRIBE, SERVER_PATH, hello_msg,
+from ..protocol import (APP_ADVERTISE, APP_ENDPOINT, APP_SUBSCRIBE, hello_msg,
                         parse_goal, result_msg, server_info_warning)
 from ..world import Pose2D
 from . import voice
@@ -129,7 +129,7 @@ class SimPhone:
     # connection
     # ------------------------------------------------------------------ #
     def ws_path(self) -> str:
-        return self.cfg.get("server.path") or SERVER_PATH
+        return APP_ENDPOINT
 
     def on_server_connect(self) -> None:
         self.ext_connected = False                # until /server/info says otherwise
@@ -171,8 +171,8 @@ class SimPhone:
             asyncio.ensure_future(self.camera.close())
 
     def publish(self, topic: str, msg: dict) -> None:
-        """Publish as the app (``/app`` source prefix)."""
-        self._frame({"op": "publish", "topic": APP_PREFIX + topic, "msg": msg})
+        """Publish as the app."""
+        self._frame({"op": "publish", "topic": topic, "msg": msg})
 
     def _frame(self, obj: dict) -> None:
         self.send(json.dumps(obj))

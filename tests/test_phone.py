@@ -89,13 +89,13 @@ def test_phone_subscribes_like_the_app_and_handles_topics():
     phone, _, _ = kinematic_phone(sent)
     phone.on_server_connect()
     ops = [json.loads(s) for s in sent]
-    assert {"op": "advertise", "topic": "/app/imu/data", "type": "sensor_msgs/msg/Imu"} in ops
-    assert {"op": "advertise", "topic": "/app/gps/fix", "type": "sensor_msgs/msg/NavSatFix"} in ops
+    assert {"op": "advertise", "topic": "/imu/data", "type": "sensor_msgs/msg/Imu"} in ops
+    assert {"op": "advertise", "topic": "/gps/fix", "type": "sensor_msgs/msg/NavSatFix"} in ops
     assert {o["topic"] for o in ops if o["op"] == "subscribe"} == {
         "/robot_face/expression", "/robot_face/look_at", "/speech/say", "/webrtc/answer", "/webrtc/preview",
         "/webrtc/preview/answer", "/webrtc/preview/ice_candidate", "/vision/config", "/config", "/joint_states", "/joint_info", "/camera/snapshot",
         "/server/info"}
-    hello = [o for o in ops if o.get("topic") == "/app/hello" and o["op"] == "publish"]
+    hello = [o for o in ops if o.get("topic") == "/hello" and o["op"] == "publish"]
     assert hello[0]["msg"]["protocol"] == PROTOCOL_VERSION
     phone.on_message(json.dumps({"op": "publish", "topic": "/robot_face/expression", "msg": {"id": "1", "name": " angry "}}))
     phone.on_message(json.dumps({"op": "publish", "topic": "/robot_face/look_at", "msg": {
@@ -126,7 +126,7 @@ def test_imu_message_from_kinematic_motion():
         engine.step(0.01)
     phone.publish_imu(0.05)
     msg = json.loads(sent[-1])
-    assert msg["topic"] == "/app/imu/data"
+    assert msg["topic"] == "/imu/data"
     m = msg["msg"]
     assert m["header"]["frame_id"] == "imu_link"
     assert m["linear_acceleration"]["x"] == pytest.approx(-9.81, abs=0.1)
@@ -352,7 +352,7 @@ def test_gps_publishes_a_navsatfix_like_the_app():
     phone, _, cfg = kinematic_phone(sent)
     phone.publish_gps()
     frame = json.loads(sent[-1])
-    assert frame["op"] == "publish" and frame["topic"] == "/app/gps/fix"
+    assert frame["op"] == "publish" and frame["topic"] == "/gps/fix"
     m = frame["msg"]
     assert m["header"]["frame_id"] == "gps" and m["header"]["stamp"] == {"sec": 1000, "nanosec": 500000000}
     assert m["status"] == {"status": 0, "service": 1} and m["position_covariance_type"] == 1
@@ -371,7 +371,7 @@ def test_imu_samples_follow_the_physics_steps():
     for _ in range(10):                      # 10 physics steps of 10 ms -> 10 samples at 100 Hz
         engine.step(0.01)
         phone.tick_imu(0.01)
-    imu = [json.loads(t) for t in sent if json.loads(t)["topic"] == "/app/imu/data"]
+    imu = [json.loads(t) for t in sent if json.loads(t)["topic"] == "/imu/data"]
     assert len(imu) == 10
 
 
@@ -398,7 +398,7 @@ def test_mujoco_imu_samples_are_evenly_timed_however_late_the_loop_is():
         engine.step(dt)
         clock[0] += dt
         phone.tick_imu(dt)
-    stamps = [json.loads(t)["msg"]["header"]["stamp"] for t in sent if json.loads(t)["topic"] == "/app/imu/data"]
+    stamps = [json.loads(t)["msg"]["header"]["stamp"] for t in sent if json.loads(t)["topic"] == "/imu/data"]
     t = np.array([s["sec"] + s["nanosec"] * 1e-9 for s in stamps])
     assert len(t) >= 11
     assert np.diff(t) == pytest.approx(0.01, abs=1e-6)       # 100 Hz, evenly spaced
@@ -422,7 +422,7 @@ def test_snapshot_answers_with_a_jpeg_or_camera_off():
 
     def answer():
         f = sent.pop()
-        assert f["topic"] == "/app/camera/snapshot/result"
+        assert f["topic"] == "/camera/snapshot/result"
         return f["msg"]
 
     phone.handle("/camera/snapshot", ask)

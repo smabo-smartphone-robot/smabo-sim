@@ -57,7 +57,7 @@ def test_settings_change_behaviour():
     cfg, phone, s = make(sent)
     s.apply({"sensors": {"imu": {"enabled": False}}})
     phone.publish_imu(0.05)
-    assert not any("/app/imu/data" in f for f in sent)
+    assert not any("/imu/data" in f for f in sent)
     say = lambda t: phone.on_message(json.dumps(  # noqa: E731
         {"op": "publish", "topic": "/speech/say", "msg": {"id": t, "text": t}}))
     s.apply({"speech": {"bubble": False, "tts": False}})
@@ -76,10 +76,10 @@ def test_phone_announces_its_rest_config_on_connect():
     phone.config_url = "http://localhost:8081"
     phone.on_server_connect()
     frames = [json.loads(f) for f in sent]
-    assert {"op": "advertise", "topic": "/app/phone/config", "type": "std_msgs/msg/String"} in frames
+    assert {"op": "advertise", "topic": "/phone/config", "type": "std_msgs/msg/String"} in frames
     pubs = {f["topic"]: f["msg"].get("data") for f in frames if f.get("op") == "publish"}
-    assert pubs["/app/phone/config_url"] == "http://localhost:8081"
-    assert json.loads(pubs["/app/phone/config"])["http"]["port"] == 8081
+    assert pubs["/phone/config_url"] == "http://localhost:8081"
+    assert json.loads(pubs["/phone/config"])["http"]["port"] == 8081
 
 
 def test_phone_rest_api():

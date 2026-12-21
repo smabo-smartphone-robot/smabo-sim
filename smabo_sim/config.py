@@ -49,7 +49,6 @@ DEFAULTS: dict[str, Any] = {
     "server": {
         "host": "localhost",
         "port": 9090,
-        "path": "",          # "" = "/"
     },
     "http": {"port": 80},
     "i2c": {"sda": 18, "scl": 5, "freq": 400000},
