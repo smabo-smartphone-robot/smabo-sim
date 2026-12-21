@@ -1,6 +1,7 @@
 """REST API keeps the ESP32 contract smabo-web relies on."""
 
 import asyncio
+import json
 
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -95,13 +96,15 @@ def test_sim_pages_on_their_own_app():
     asyncio.run(go())
 
 
-def test_config_url_uses_the_port_actually_opened():
+def test_hello_tells_the_rest_port_actually_opened():
     cfg = Config()
-    robot = SimRobot(cfg, create_engine("kinematic", World.load(), cfg), lambda s: None)
+    sent = []
+    robot = SimRobot(cfg, create_engine("kinematic", World.load(), cfg), sent.append)
     assert cfg.get("http.port") == 80 and cfg.get("sim.view_port") == 8090
-    assert robot.config_url() == "http://localhost:80"
+    robot.say_hello()
     robot.http_port = 8080                   # 80 couldn't be opened
-    assert robot.config_url() == "http://localhost:8080"
+    robot.say_hello()
+    assert [json.loads(f)["msg"]["http_port"] for f in sent] == [80, 8080]
 
 
 def test_phone_camera_page_follows_a_model_change():

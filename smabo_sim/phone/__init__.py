@@ -8,21 +8,21 @@ smabo_hub on a PC):
   * subscribes ``/robot_face/expression`` (std_msgs/String, an expression name), ``/robot_face/look_at``
     (geometry_msgs/PoseStamped) and ``/speech/say`` (std_msgs/String), and
     animates the face (``face.Face``) on the phone screen in the MuJoCo world;
-  * publishes ``/app/imu/data`` (sensor_msgs/Imu, frame ``imu_link``) at
+  * publishes ``/imu/data`` (sensor_msgs/Imu, frame ``imu_link``) at
     ``phone.imu_rate`` with the app's own maths: raw device-axis accelerometer
     and gyroscope plus its complementary-filter orientation
     (``SensorService._publishImu``). With MuJoCo the samples are evenly
     timed and stamped with when they were measured, like a phone's sensor
     (``tick_imu``), for visual-inertial odometry in a program outside the phone;
-  * publishes ``/app/gps/fix`` (sensor_msgs/NavSatFix, frame ``gps``) at
+  * publishes ``/gps/fix`` (sensor_msgs/NavSatFix, frame ``gps``) at
     ``phone.gps.rate``: the robot's world position turned into latitude /
     longitude around ``phone.gps.origin`` (world x = east, y = north), with
     noise of the reported ``accuracy`` (``RosMessages.navSatFix``);
   * answers ``/camera/snapshot`` with one JPEG of the same camera (the LLM's ``look``);
   * reads ``/speech/say`` aloud with the host's synthesizer (``tts.Speaker``);
   * sends what was said like the app: typed text as recognized speech on
-    ``/app/speech_to_text`` (the app recognizes on the phone), the host
-    microphone as audio on ``/app/speech/audio`` (``voice``) for a program
+    ``/speech_to_text`` (the app recognizes on the phone), the host
+    microphone as audio on ``/speech/audio`` (``voice``) for a program
     outside the phone to transcribe;
   * streams what the phone's front camera sees (MuJoCo engine) over WebRTC,
     like the app: to every smabo-web that shows it (``webrtc.WebPreviews``),
@@ -51,7 +51,7 @@ from typing import Callable
 import numpy as np
 
 from .. import __version__
-from ..protocol import (APP_ADVERTISE, APP_ENDPOINT, APP_SUBSCRIBE, hello_msg,
+from ..protocol import (APP_ADVERTISE, APP_SUBSCRIBE, hello_msg,
                         parse_goal, result_msg, server_info_warning)
 from ..world import Pose2D
 from . import voice
@@ -61,7 +61,7 @@ from .webrtc import CameraStreamer, WebPreviews
 
 log = logging.getLogger(__name__)
 
-SIM_APP_CLIENT = "smabo-sim (app)"
+SIM_APP_CLIENT = "smabo-app"
 
 SNAPSHOT_MAX_SIDE = 768     # px, the longer side (smabo-app's)
 GRAVITY = 9.81
@@ -107,8 +107,8 @@ class SimPhone:
         self.speaker = Speaker(cfg)
         self.camera: CameraStreamer | None = None        # to the program outside
         self.previews: WebPreviews | None = None          # to each smabo-web
-        self.ext_connected = False                        # /server/info "ext"
-        self.config_url = ""                  # our REST /config, announced on /app/phone/config_url
+        self.video_wanted = False             # someone asked for /webrtc/offer (/server/clients)
+        self.http_port = 0                    # our REST /config, told in /hello
         self.settings_json: Callable[[], dict] | None = None   # set by PhoneSettings' owner
         self._last_said = ""
         self._say_goal: str | None = None        # the /speech/say command being read aloud
@@ -128,27 +128,22 @@ class SimPhone:
     # ------------------------------------------------------------------ #
     # connection
     # ------------------------------------------------------------------ #
-    def ws_path(self) -> str:
-        return APP_ENDPOINT
-
     def on_server_connect(self) -> None:
-        self.ext_connected = False                # until /server/info says otherwise
+        self.video_wanted = False                 # until /server/clients says otherwise
         self.apply_camera_route()
         for topic, typ in APP_ADVERTISE:
             self._frame({"op": "advertise", "topic": topic, "type": typ})
         for topic, typ in APP_SUBSCRIBE:
             self._frame({"op": "subscribe", "topic": topic, "type": typ})
-        self.publish_config_url()
+        self.say_hello()
         self.publish_settings()
-        self.publish("/hello", hello_msg(SIM_APP_CLIENT, __version__))
 
     # ------------------------------------------------------------------ #
     # settings (REST /config on the phone, like smabo-app)
     # ------------------------------------------------------------------ #
-    def publish_config_url(self, _dt: float = 0.0) -> None:
-        """Tell smabo-web where the phone's REST /config is (on connect and every 5 s)."""
-        if self.config_url:
-            self.publish("/phone/config_url", {"data": self.config_url})
+    def say_hello(self) -> None:
+        """Who we are, and the port of the phone's REST /config."""
+        self.publish("/hello", hello_msg(SIM_APP_CLIENT, __version__, self.http_port))
 
     def publish_settings(self) -> None:
         """The whole settings tree, after every change: open smabo-web pages refresh."""
@@ -156,15 +151,15 @@ class SimPhone:
             self.publish("/phone/config", {"data": json.dumps(self.settings_json())})
 
     def apply_camera_route(self) -> None:
-        """Like smabo-app: the camera goes outside only while a program outside
-        is connected and ``sensors.camera.send_video`` is on; turning the camera
+        """Like smabo-app: the camera goes outside only while someone asked
+        for it (``/webrtc/offer``) and ``sensors.camera.send_video`` is on; turning the camera
         off also ends the smabo-web previews (they ask again later)."""
         on = bool(self.cfg.get("phone.camera.stream", True))
         if self.previews is not None and not on:
             asyncio.ensure_future(self.previews.close())
         if self.camera is None:
             return
-        want = on and self.ext_connected and bool(self.cfg.get("phone.camera.send_video", False))
+        want = on and self.video_wanted and bool(self.cfg.get("phone.camera.send_video", False))
         if want and self.camera.state == "idle":
             asyncio.ensure_future(self.camera.start())
         elif not want and self.camera.state != "idle":
@@ -191,9 +186,11 @@ class SimPhone:
             if warning and warning != self._protocol_warning:
                 log.warning(warning)
             self._protocol_warning = warning
-            ext = msg.get("ext") is True
-            if ext != self.ext_connected:
-                self.ext_connected = ext
+            return
+        if topic == "/server/clients":
+            wanted = any("/webrtc/offer" in (c.get("reads") or ()) for c in msg.get("clients") or ())
+            if wanted != self.video_wanted:
+                self.video_wanted = wanted
                 self.apply_camera_route()
             return
         if topic in ("/speech/say", "/robot_face/expression", "/camera/snapshot"):

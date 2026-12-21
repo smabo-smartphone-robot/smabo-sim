@@ -9,7 +9,7 @@ video source:
     its ``peer`` id)::
 
         web → /webrtc/preview                {"enabled": true, "peer": ...}
-        sim → /app/webrtc/preview/offer      {"type": "offer", "sdp": ..., "peer": ...}
+        sim → /webrtc/preview/offer      {"type": "offer", "sdp": ..., "peer": ...}
         web → /webrtc/preview/answer         {"type": "answer", "sdp": ..., "peer": ...}
         web → /webrtc/preview/ice_candidate  {"candidate": ..., "peer": ...}
 
@@ -17,7 +17,7 @@ video source:
     webrtc_camera_node turns it into ``/camera/image_raw``), only while one is
     connected and the video is chosen to be sent outside::
 
-        sim → /app/webrtc/offer    {"type": "offer", "sdp": ...}
+        sim → /webrtc/offer    {"type": "offer", "sdp": ...}
         ext → /webrtc/answer       {"type": "answer", "sdp": ...}
 
 aiortc gathers ICE while setting the local description, so our candidates go

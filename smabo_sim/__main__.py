@@ -26,7 +26,7 @@ from .models import MODELS, RobotModel, get_model
 from .phone import SimPhone
 from .phone.expressions import FaceRest
 from .phone.settings import DEFAULT_PORT as PHONE_PORT, PhoneSettings
-from .robot import SimRobot, local_url
+from .robot import SimRobot
 from .world import World
 
 log = logging.getLogger("smabo_sim")
@@ -64,7 +64,7 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
     robot = SimRobot(cfg, engine, send)
 
     def url() -> str:
-        return f"ws://{cfg.get('server.host')}:{cfg.get('server.port')}{robot.ws_path()}"
+        return f"ws://{cfg.get('server.host')}:{cfg.get('server.port')}"
 
     link = ServerLink(url, robot.on_message, robot.on_server_connect)
 
@@ -75,7 +75,7 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
     if cfg.get("phone.enabled", True):
         phone = SimPhone(cfg, engine, lambda text: phone_link.send(text) if phone_link else None)
         phone_link = ServerLink(
-            lambda: f"ws://{cfg.get('server.host')}:{cfg.get('server.port')}{phone.ws_path()}",
+            lambda: f"ws://{cfg.get('server.host')}:{cfg.get('server.port')}",
             phone.on_message, phone.on_server_connect)
 
     def switch_model(name: str) -> RobotModel:
@@ -119,7 +119,7 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
         except OSError as e2:
             raise SystemExit(f"smabo-sim: can't open the REST port 80 or 8080: {e2} (use --http-port)")
     robot.http_port = port
-    robot.publish_config_url()
+    robot.say_hello()
 
     # The phone's own REST /config (smabo-app serves the same on 8081)
     phone_rest: web.AppRunner | None = None
@@ -140,8 +140,8 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
             await web.TCPSite(phone_rest, "0.0.0.0", phone_port).start()
         except OSError as e:
             raise SystemExit(f"smabo-sim: can't open the phone's REST port {phone_port}: {e} (use --phone-port)")
-        phone.config_url = local_url(cfg, phone_port)
-        phone.publish_config_url()
+        phone.http_port = phone_port
+        phone.say_hello()
 
     view_port = int(cfg.get("sim.view_port", 8090))
     sim_pages = web.AppRunner(build_sim_app(robot, phone, switch_model), access_log=None)
@@ -194,13 +194,11 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
         _every(1.0 / max(cfg.get("sim.lidar_rate", 10.0), 1e-3), lambda _dt: robot.publish_scan()),
         _every(0.1, lambda _dt: robot.publish_ranges()),
         _every(2.0, status),
-        _every(5.0, lambda _dt: robot.publish_config_url()),
     ]
     if phone is not None:
         jobs += [
             phone_link.run(),
             _every(1.0 / max(cfg.get("phone.screen.fps", 30.0), 1e-3), phone.update_screen),
-            _every(5.0, phone.publish_config_url),
             _every(1.0 / max(cfg.get("phone.gps.rate", 1.0), 1e-3), phone.publish_gps),
         ]
     if view is not None:

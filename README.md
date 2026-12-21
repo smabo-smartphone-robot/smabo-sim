@@ -66,7 +66,7 @@ python3 -m venv .venv
 .venv/bin/smabo-sim                        # ws://localhost:9090 のサーバーへ接続
 ```
 
-ブラウザで `http://localhost:9090/` を開くと smabo-web が出ます。ESP32 の接続先（REST）は、シミュレータが `/config_url` で知らせるので自動で `http://localhost:80` になります。
+ブラウザで `http://localhost:9090/` を開くと smabo-web が出ます。ESP32 の設定（REST）の番号は、シミュレータがつないだときに知らせるので、入力は要りません。
 
 - スマホの部分も本物の smabo-app で試すときは、smabo_hub の代わりに smabo-app のサーバーにつなぎます（iOS シミュレータでも可）。`--no-phone` を付け、スマホの場所を `--host` / `--port` で指定します。
 - ナビゲーションや動作計画を試すときは、smabo-ros をサーバーにつなぎます（`hub_url:=ws://localhost:9090`、Docker では `ws://host.docker.internal:9090`）。シミュレータのワールドと同じ地図を渡すと、すぐにナビゲーションできます。smabo-ros は、台車と LD19 があるロボットの構成 `SMABO_ROBOT=mobile`（`mount: dg01d_e`）で起動します。
@@ -87,7 +87,7 @@ SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090 \
 | 8081（`--phone-port`） | スマホの設定 REST API（`GET/POST /config`） | smabo-app と同じ |
 | 8090（`--view-port`） | シミュレータだけの画面：3D 表示 `/view`、スマホの画面とカメラ `/phone` | なし |
 
-80 番を開けないとき（Linux で root でない、ほかのプログラムが使っている）は、自動で 8080 にします。どちらの番号になっても `/config_url` で知らせるので、smabo-web の設定は要りません。
+80 番を開けないとき（Linux で root でない、ほかのプログラムが使っている）は、自動で 8080 にします。どちらの番号になっても `/hello` で知らせるので、smabo-web の設定は要りません。
 
 ### MuJoCo（物理演算と 3D ビューアー）
 
@@ -177,7 +177,7 @@ smabo-sim は ESP32 だけでなく、前面ホルダーに挿したスマホ（
 | カメラ映像を WebRTC で smabo-web に送る（`/webrtc/preview` → `/webrtc/preview/offer` → `/webrtc/preview/answer`）。外部のプログラムがつながっていて「映像」を外部に送る設定のときは、そちらにも送る（`/webrtc/offer` → `/webrtc/answer`） | 同じ手順で、MuJoCo の前面カメラの映像を送る。smabo-ros の `webrtc_camera_node` が `/camera/image_raw` にする。`http://localhost:8090/phone` でも見られる |
 | `/gps/fix` を位置が変わるたびに送る | 同じ形式（`sensor_msgs/NavSatFix`、frame `gps`）で `phone.gps.rate`（既定 1 Hz）ごとに送る。ワールドの x を東、y を北として、`phone.gps.origin`（既定は東京駅）からの距離を緯度経度に直し、`phone.gps.accuracy`（既定 3 m）ぶんのノイズを加える。`phone.gps.enabled: false` で止まる |
 | `/speech/say` を flutter_tts で読み上げる | ホストの音声合成で読み上げる（macOS は `say`、Linux は `espeak-ng`）。言語は `phone.tts.language`（既定 `ja-JP` → Kyoko）、声と速さは `phone.tts.voice`・`phone.tts.rate`。新しい発話は今の発話を止める（アプリと同じ）。`--mute` か `phone.tts.enabled: false` で吹き出しだけになる |
-| 設定を REST（`GET/POST /config`、ポート 8081）で公開し、`/phone/config_url`（5 秒ごと）と `/phone/config`（変更のたび）で知らせる | 同じ API・同じ形（smabo-web の Config タブの Phone 欄で編集）。IMU のオン/オフと周期、カメラのオン/オフ、映像を外部に送るか、文字と音声のどちらを外部に送るか、吹き出し、同じ文の読み上げを無視、読み上げのオン/オフ、表情がその場で効く。ウェイクワード・認識言語・顔の自動非表示・画像処理の結果を外部に送るかは値を持つだけ |
+| 設定を REST（`GET/POST /config`、ポート 8081）で公開し、番号を `/hello` で、変わったことを `/phone/config` で知らせる | 同じ API・同じ形（smabo-web の Config タブの Phone 欄で編集）。IMU のオン/オフと周期、カメラのオン/オフ、映像を外部に送るか、文字と音声のどちらを外部に送るか、吹き出し、同じ文の読み上げを無視、読み上げのオン/オフ、表情がその場で効く。ウェイクワード・認識言語・顔の自動非表示・画像処理の結果を外部に送るかは値を持つだけ |
 | 表情を REST（`/face/schema`・`/face/expressions`・`/face/preview.png`）で編集できる | 同じ API・同じスキーマ（`smabo_sim/phone/expressions.py`。smabo-app の `test/face_schema.json` と一致することをテストで確認）。大きさ・回転・まぶたの傾き・ハイライトの有無も描く。プレビューは sim の描画で PNG にしたもの。編集した表情は `phone.face.expressions` に入り、`--save` で保存される |
 | ウェイクワードのあと発話をスマホで認識し、文字を `/speech_to_text` で送る。音声を外部に送る設定のときは、録音した 16 kHz の WAV を `/speech/audio` で送る（文字起こしは外部のプログラム） | `/phone` ページか `POST /phone/speech {"text": "..."}` で入力した文を、認識した文字として `/speech_to_text` で送る。`{"listen": true}` でホストのマイクから録音したもの（アプリと同じく無音 1.5 秒で終了、`pip install -e '.[voice]'` が必要）と、`audio/wav` で送った WAV は `/speech/audio` で送る。ウェイクワードの検出は再現しない |
 
@@ -211,7 +211,7 @@ smabo-sim は ESP32 だけでなく、前面ホルダーに挿したスマホ（
 
 | 層 | ファイル | 役割 |
 |---|---|---|
-| ファームウェア | `firmware.py`, `robot.py`, `http_api.py`, `link.py` | ESP32 の処理を移植したもの。cmd_vel から左右の duty への変換（`dc_drive` の開ループは `dc.min_duty` の床上げ、`encoder_drive` はエンコーダで測った車輪速度による PI 速度制御。0.5 秒で止まるタイムアウトを含む）、サーボの軌道追従と速度制限、`servos.behavior: "random"` のランダム動作（`random_motion.py`、`servos.random_groups` のグループごとに実機と同じ計算で動かす）、モードによる有効・無効、送信周期、REST API（ESP32 と同じエンドポイントだけ）、再接続。`/view`・`/phone` は別ポートの `build_sim_app` |
+| ファームウェア | `firmware.py`, `robot.py`, `robot_info.py`, `http_api.py`, `link.py` | ESP32 の処理を移植したもの。cmd_vel から左右の duty への変換（`dc_drive` の開ループは `dc.min_duty` の床上げ、`encoder_drive` はエンコーダで測った車輪速度による PI 速度制御。0.5 秒で止まるタイムアウトを含む）、サーボの軌道追従と速度制限、`servos.behavior: "random"` のランダム動作（`random_motion.py`、`servos.random_groups` のグループごとに実機と同じ計算で動かす）、モードによる有効・無効、送信周期、REST API（ESP32 と同じエンドポイントだけ）、再接続。`/view`・`/phone` は別ポートの `build_sim_app` |
 | エンジン | `engines/` | 実際に起きること。車輪の動き、エンコーダ、LiDAR。差し替え可能 |
 | モデル | `models.py` | ロードマップの段階ごとの構成（どの部品があるか、ESP32 のモード、有効なサーボ）。MJCF の組み立てとエンジンがこれを見る |
 | 表示 | `view.py` | ブラウザ用の 3D 表示（`/view`）。MuJoCo の画面外描画を MJPEG で配信し、視点はドラッグで操作 |
@@ -260,5 +260,5 @@ smabo-sim export-map smabo_sim/worlds/room.yaml -o ../smabo-ros/smabo_navigation
 
 ## バージョンと互換性
 
-ほかの smabo リポジトリとは、同じ minor 番号（`0.2.x` など）どうしで組み合わせます。プロトコル番号の決まりは
+ほかの smabo リポジトリとは、プロトコル番号が同じものどうしで組み合わせます。版の番号がそろっている必要はありません。決まりは
 [smabo-protocol の README](https://github.com/smabo-smartphone-robot/smabo-protocol#バージョンと互換性) にあります。

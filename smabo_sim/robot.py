@@ -2,9 +2,9 @@
 
 Mirrors ``smabo-esp32/robot.py``:
 
-  * the same connection to the server's ``/esp32`` path (smabo-app, or
-    smabo_hub on a PC), with the same advertise / subscribe sets and
-    ``/config`` push on every connect,
+  * the same connection to the server (smabo-app, or smabo_hub on a PC), with
+    the same advertise / subscribe sets, and saying who and what it is
+    (``/hello``, ``/joint_info`` …, ``/config``) on every connect,
   * the same inbound topics (``/cmd_vel``, ``/joint_trajectory``, ``/ping``),
   * the same outbound topics,
   * the same mode gating (servos / dc_drive / encoder_drive / lidar),
@@ -19,7 +19,6 @@ milliseconds since boot.)
 from __future__ import annotations
 
 import json
-import socket
 import math
 import random
 import time
@@ -33,9 +32,9 @@ from .config import Config
 from .engines import Engine
 from .firmware import DriveFirmware, ServoFirmware, trimmed
 from .models import RobotModel
-from .protocol import (ESP32_ADVERTISE, ESP32_ENDPOINT, ESP32_SUBSCRIBE,
-                       hello_msg, server_info_warning)
+from .protocol import ESP32_ADVERTISE, ESP32_SUBSCRIBE, hello_msg, server_info_warning
 from .random_motion import RandomMotion
+from .robot_info import robot_info
 
 
 log = logging.getLogger(__name__)
@@ -47,29 +46,11 @@ def ros_stamp(t: float) -> dict:
 
 
 
-# simulator-only keys: not on the ESP32's REST /config nor in /esp32/config
+# simulator-only keys: not on the ESP32's REST /config nor on the topic
 SIM_ONLY_KEYS = ("phone", "sim", "view")
 
 
-def local_url(cfg, port: int) -> str:
-    """``http://<this machine>:<port>`` as seen from the server's side of the network.
-
-    With the server on this machine that is ``localhost``; otherwise the
-    address of the interface that routes to the server.
-    """
-    server = str(cfg.get("server.host") or "localhost")
-    host = "localhost"
-    if server not in ("localhost", "127.0.0.1", "::1"):
-        try:
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-                s.connect((server, 9))          # no packet is sent
-                host = s.getsockname()[0]
-        except OSError:
-            pass
-    return f"http://{host}:{port}"
-
-
-SIM_ESP32_CLIENT = "smabo-sim (esp32)"
+SIM_ESP32_CLIENT = "smabo-esp32"
 WIFI_PASSWORD_MASK = "****"   # GET /config never returns the Wi-Fi password
 
 class SimRobot:
@@ -123,30 +104,25 @@ class SimRobot:
     # ------------------------------------------------------------------ #
     # connection lifecycle
     # ------------------------------------------------------------------ #
-    def ws_path(self) -> str:
-        return ESP32_ENDPOINT
-
     def on_server_connect(self) -> None:
         for topic, typ in ESP32_ADVERTISE:
             self._frame({"op": "advertise", "topic": topic, "type": typ})
         for topic, typ in ESP32_SUBSCRIBE:
             self._frame({"op": "subscribe", "topic": topic, "type": typ})
+        self.say_hello()
         self.sync_config_to_server()
-        self.publish_config_url()
-        self.publish("/hello", hello_msg(SIM_ESP32_CLIENT, __version__))
 
-    def config_url(self) -> str:
-        """Our REST base URL as seen from the server's side of the network."""
-        return local_url(self.cfg, self.http_port or int(self.cfg.get("http.port", 80)))
-
-    def publish_config_url(self) -> None:
-        """Tell smabo-web where the REST config API is (on connect and every 5 s)."""
-        self.publish("/config_url", {"data": self.config_url()})
+    def say_hello(self) -> None:
+        """Who we are, and where the REST config API is (again when its port changed)."""
+        port = self.http_port or int(self.cfg.get("http.port", 80))
+        self.publish("/hello", hello_msg(SIM_ESP32_CLIENT, __version__, port))
 
     def sync_config_to_server(self) -> None:
-        """Publish the config (minus wifi) on /esp32/config: the server's odometry
-        reads the wheel geometry from it, and smabo-app the servos."""
+        """Say what the robot is (robot_info.py, the board's), and publish the
+        settings (minus wifi) on /config for smabo-web's settings screen."""
         snapshot = {k: v for k, v in self.config_json().items() if k != "wifi"}
+        for topic, msg in robot_info(snapshot):
+            self.publish(topic, msg)
         self.publish("/config", {"data": json.dumps(snapshot)})
 
     # ------------------------------------------------------------------ #

@@ -50,7 +50,10 @@ def test_rosbridge_connect_advertises_and_subscribes_like_the_esp32():
     assert ("/scan", "sensor_msgs/msg/LaserScan") in adv
     assert ("/cmd_vel", "geometry_msgs/msg/Twist") in sub
     assert ("/joint_trajectory", "trajectory_msgs/msg/JointTrajectory") in sub
-    assert robot.ws_path() == "/esp32"
+    said = {f["topic"]: f["msg"] for f in out if f["op"] == "publish"}
+    assert said["/hello"]["client"] == "smabo-esp32" and said["/hello"]["http_port"] == 80
+    assert said["/mobile_robot_info"]["enabled"] is True and said["/joint_info"]["arms"]
+    assert "/sensor_info" in said
 
 
 def test_connect_publishes_config_without_wifi():

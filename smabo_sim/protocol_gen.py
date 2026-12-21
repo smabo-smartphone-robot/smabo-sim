@@ -2,18 +2,19 @@
 
 Imported by smabo_sim/protocol.py."""
 
-PROTOCOL_VERSION = 6
+PROTOCOL_VERSION = 7
 
-ESP32_ENDPOINT = "/esp32"
 ESP32_ADVERTISE = (
-    ("/config",       "std_msgs/msg/String"),
-    ("/wheel_vels",   "smabo_interfaces/msg/WheelVels"),
-    ("/joint_states", "sensor_msgs/msg/JointState"),
-    ("/scan",         "sensor_msgs/msg/LaserScan"),
-    ("/range",        "sensor_msgs/msg/Range"),
-    ("/pong",         "std_msgs/msg/String"),
-    ("/config_url",   "std_msgs/msg/String"),
-    ("/hello",        "smabo_interfaces/msg/Hello"),
+    ("/config",            "std_msgs/msg/String"),
+    ("/joint_info",        "smabo_interfaces/msg/JointInfo"),
+    ("/mobile_robot_info", "smabo_interfaces/msg/MobileRobotInfo"),
+    ("/sensor_info",       "smabo_interfaces/msg/SensorInfo"),
+    ("/wheel_vels",        "smabo_interfaces/msg/WheelVels"),
+    ("/joint_states",      "sensor_msgs/msg/JointState"),
+    ("/scan",              "sensor_msgs/msg/LaserScan"),
+    ("/range",             "sensor_msgs/msg/Range"),
+    ("/pong",              "std_msgs/msg/String"),
+    ("/hello",             "smabo_interfaces/msg/Hello"),
 )
 ESP32_SUBSCRIBE = (
     ("/cmd_vel",          "geometry_msgs/msg/Twist"),
@@ -22,7 +23,6 @@ ESP32_SUBSCRIBE = (
     ("/server/info",      "smabo_interfaces/msg/ServerInfo"),
 )
 
-APP_ENDPOINT = "/app"
 APP_ADVERTISE = (
     ("/imu/data",                     "sensor_msgs/msg/Imu"),
     ("/gps/fix",                      "sensor_msgs/msg/NavSatFix"),
@@ -30,7 +30,6 @@ APP_ADVERTISE = (
     ("/webrtc/offer",                 "smabo_interfaces/msg/SessionDescription"),
     ("/webrtc/ice_candidate",         "smabo_interfaces/msg/IceCandidate"),
     ("/phone/config",                 "std_msgs/msg/String"),
-    ("/phone/config_url",             "std_msgs/msg/String"),
     ("/speech_to_text",               "smabo_interfaces/msg/SpeechText"),
     ("/webrtc/preview/offer",         "smabo_interfaces/msg/SessionDescription"),
     ("/vision/config",                "std_msgs/msg/String"),
@@ -52,9 +51,9 @@ APP_SUBSCRIBE = (
     ("/webrtc/preview",               "smabo_interfaces/msg/CameraPreview"),
     ("/webrtc/preview/answer",        "smabo_interfaces/msg/SessionDescription"),
     ("/webrtc/preview/ice_candidate", "smabo_interfaces/msg/IceCandidate"),
-    ("/vision/config",                "std_msgs/msg/String"),
-    ("/config",                       "std_msgs/msg/String"),
+    ("/vision/config/set",            "std_msgs/msg/String"),
     ("/joint_states",                 "sensor_msgs/msg/JointState"),
     ("/joint_info",                   "smabo_interfaces/msg/JointInfo"),
     ("/server/info",                  "smabo_interfaces/msg/ServerInfo"),
+    ("/server/clients",               "smabo_interfaces/msg/ServerClients"),
 )

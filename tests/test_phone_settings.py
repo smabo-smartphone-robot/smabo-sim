@@ -73,13 +73,13 @@ def test_settings_change_behaviour():
 def test_phone_announces_its_rest_config_on_connect():
     sent = []
     _cfg, phone, _s = make(sent)
-    phone.config_url = "http://localhost:8081"
+    phone.http_port = 8081
     phone.on_server_connect()
     frames = [json.loads(f) for f in sent]
     assert {"op": "advertise", "topic": "/phone/config", "type": "std_msgs/msg/String"} in frames
-    pubs = {f["topic"]: f["msg"].get("data") for f in frames if f.get("op") == "publish"}
-    assert pubs["/phone/config_url"] == "http://localhost:8081"
-    assert json.loads(pubs["/phone/config"])["http"]["port"] == 8081
+    pubs = {f["topic"]: f["msg"] for f in frames if f.get("op") == "publish"}
+    assert pubs["/hello"]["client"] == "smabo-app" and pubs["/hello"]["http_port"] == 8081
+    assert json.loads(pubs["/phone/config"]["data"])["http"]["port"] == 8081
 
 
 def test_phone_rest_api():
@@ -111,3 +111,13 @@ def test_esp32_rest_has_no_phone_or_sim_keys():
             assert cfg.get("phone.imu_rate") == 100.0 and cfg.get("dc.max_linear") == 0.2
             assert any("not ESP32 settings" in n for n in notices)
     asyncio.run(go())
+
+
+def test_the_camera_goes_out_only_while_someone_asks_for_it():
+    _cfg, phone, _s = make([])
+    said = lambda reads: phone.on_message(json.dumps(  # noqa: E731
+        {"op": "publish", "topic": "/server/clients", "msg": {"clients": [{"name": "x", "reads": reads}]}}))
+    said(["/webrtc/offer"])
+    assert phone.video_wanted is True
+    said(["/odom"])
+    assert phone.video_wanted is False
