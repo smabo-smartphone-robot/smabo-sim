@@ -2,8 +2,8 @@
 
 smabo-app serves ``GET /config`` / ``POST /config`` on port 8081 (the ESP32's
 REST API, same shape: a JSON tree, POST deep-merges a partial patch) and
-announces itself on ``/app/phone/config_url``; after every change it publishes
-the whole tree on ``/app/phone/config`` so open smabo-web pages refresh. This
+is told to the server in ``/hello`` (``http_port``); after every change it publishes
+the whole tree on ``/phone/config`` so open smabo-web pages refresh. This
 module is the simulator's copy of that contract (``lib/core/models/
 phone_config.dart`` in smabo-app), mapped onto the simulated phone's settings
 (``phone.*`` in the simulator's config, which are not on the ESP32's REST port).

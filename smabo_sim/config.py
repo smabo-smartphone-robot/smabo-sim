@@ -73,6 +73,19 @@ DEFAULTS: dict[str, Any] = {
         "random_groups": [],
         "joint_states_rate": 20.0,
     },
+    # the arm's shape, as on the board (smabo-esp32/config.py)
+    "arms": [{
+        "name": "arm",
+        "steps": [
+            {"xyz": [0.010, 0.0, 0.105], "joint": "arm_joint_1", "axis": [0.0, 0.0, 1.0]},
+            {"xyz": [0.0, 0.0, 0.0365], "joint": "arm_joint_2", "axis": [0.0, 1.0, 0.0]},
+            {"xyz": [0.0, 0.0, 0.0515], "joint": "arm_joint_3", "axis": [0.0, 1.0, 0.0]},
+            {"xyz": [0.0125, 0.0012, 0.06745]},
+        ],
+        "gripper_joint": "arm_joint_4",
+        "gripper_open": 1.5707963, "gripper_closed": -1.5707963,
+        "keep_out": [{"min": [-0.06, -0.08, 0.0], "max": [0.067, 0.08, 0.095]}],
+    }],
     "dc": {
         "pins": {"pwma": 32, "ain2": 33, "ain1": 25, "stby": 26,
                  "bin1": 27, "bin2": 14, "pwmb": 12},

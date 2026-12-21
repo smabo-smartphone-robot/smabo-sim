@@ -1,9 +1,9 @@
 """Talking to the robot: the phone's half of the voice pipeline.
 
 smabo-app spots the wake word on the phone and recognizes the utterance there
-(``/app/speech_to_text``). When the user chooses to send the audio outside
+(``/speech_to_text``). When the user chooses to send the audio outside
 instead, it records the utterance (16 kHz mono PCM) until 1.5 s of silence and
-sends it as a WAV on ``/app/speech/audio`` (smabo_interfaces/SpeechAudio; over
+sends it as a WAV on ``/speech/audio`` (smabo_interfaces/SpeechAudio; over
 rosbridge the uint8[] is a base64 string) for a program outside the phone to
 transcribe.
 

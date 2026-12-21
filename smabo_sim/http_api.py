@@ -18,10 +18,10 @@ The phone (smabo-app's part):
     GET  /phone/camera.jpg   → one frame from the phone's front camera (MuJoCo)
     GET  /phone/camera.mjpg  → the front camera as an MJPEG stream (MuJoCo)
     POST /phone/speech       → talk to the robot: {"text": "..."} is what the phone
-                               recognized (sent on /app/speech_to_text, like
+                               recognized (sent on /speech_to_text, like
                                smabo-app's on-device recognition); {"listen": true}
                                records the host microphone, or a raw audio/wav body,
-                               sent on /app/speech/audio for a program outside the
+                               sent on /speech/audio for a program outside the
                                phone to transcribe
 
 The simulation itself, in a browser (no ``--viewer`` window needed; see view.py):
@@ -30,7 +30,7 @@ The simulation itself, in a browser (no ``--viewer`` window needed; see view.py)
     GET  /view               → page with the 3D view (drag to orbit, wheel to zoom)
 
 smabo-web finds the REST API by itself (the simulator announces it on
-/esp32/config_url, like the board does). Both REST APIs answer the local network, with
+/hello, like the board does). Both REST APIs answer the local network, with
 CORS, like the board and smabo-app; pages of sites outside the local network
 get 403 (origin.py).
 """

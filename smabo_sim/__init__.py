@@ -5,8 +5,8 @@ over the same channels, so the server (smabo-app, or smabo_hub on a PC) and
 smabo-web need no changes:
 
   * WebSocket client to the server (``ws://<server>:9090/``),
-    publishing ``/esp32/wheel_vels``, ``/esp32/joint_states``,
-    ``/esp32/scan`` and receiving ``/cmd_vel``, ``/joint_trajectory``.
+    publishing ``/wheel_vels``, ``/joint_states``,
+    ``/scan`` and receiving ``/cmd_vel``, ``/joint_trajectory``.
   * REST config API (``GET/POST /config``, ``POST /mode``) for smabo-web.
 
 Layers (see README):

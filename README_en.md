@@ -64,7 +64,7 @@ python3 -m venv .venv
 .venv/bin/smabo-sim                        # connects to the server at ws://localhost:9090
 ```
 
-Open `http://localhost:9090/` in a browser to get smabo-web. The ESP32 address (REST) is announced by the simulator on `/config_url`, so it becomes `http://localhost:80` automatically.
+Open `http://localhost:9090/` in a browser to get smabo-web. The simulator tells the port of the ESP32 settings (REST) when it connects, so there is nothing to enter.
 
 - To try the phone part with the real smabo-app, connect to the server in smabo-app instead of smabo_hub (the iOS Simulator works too). Add `--no-phone` and give the phone's address with `--host` / `--port`.
 - To try navigation or motion planning, connect smabo-ros to the server (`hub_url:=ws://localhost:9090`, or `ws://host.docker.internal:9090` from Docker). Give it the same map as the simulator's world and you can navigate right away. Start smabo-ros with the robot configuration that has the drive base and an LD19, `SMABO_ROBOT=mobile` (`mount: dg01d_e`).
@@ -85,7 +85,7 @@ The ports are the same as on the real robot.
 | 8081 (`--phone-port`) | The phone's settings REST API (`GET/POST /config`) | Same as smabo-app |
 | 8090 (`--view-port`) | Simulator-only pages: the 3D view `/view`, the phone's screen and camera `/phone` | None |
 
-If port 80 cannot be opened (not root on Linux, or another program uses it), 8080 is used instead. Either way the number is announced on `/config_url`, so smabo-web needs no setting.
+If port 80 cannot be opened (not root on Linux, or another program uses it), 8080 is used instead. Either way the number is announced in `/hello`, so smabo-web needs no setting.
 
 ### MuJoCo (physics and 3D viewer)
 
@@ -175,7 +175,7 @@ smabo-sim reproduces not only the ESP32 but also the phone in the front holder (
 | Sends the camera video to smabo-web over WebRTC (`/webrtc/preview` → `/webrtc/preview/offer` → `/webrtc/preview/answer`). While a program outside is connected and "video" is set to be sent outside, it sends there too (`/webrtc/offer` → `/webrtc/answer`) | Sends the MuJoCo front camera's video with the same steps. smabo-ros's `webrtc_camera_node` turns it into `/camera/image_raw`. It can also be seen at `http://localhost:8090/phone` |
 | Sends `/gps/fix` whenever the position changes | Sends the same format (`sensor_msgs/NavSatFix`, frame `gps`) every `phone.gps.rate` (default 1 Hz). With the world's x as east and y as north, the distance from `phone.gps.origin` (default: Tokyo Station) becomes latitude and longitude, plus noise of `phone.gps.accuracy` (default 3 m). `phone.gps.enabled: false` stops it |
 | Reads `/speech/say` aloud with flutter_tts | Reads it aloud with the host's speech synthesis (`say` on macOS, `espeak-ng` on Linux). The language is `phone.tts.language` (default `ja-JP` → Kyoko); voice and speed are `phone.tts.voice` and `phone.tts.rate`. A new utterance stops the current one (same as the app). `--mute` or `phone.tts.enabled: false` leaves only the speech bubble |
-| Serves its settings over REST (`GET/POST /config`, port 8081) and announces them on `/phone/config_url` (every 5 s) and `/phone/config` (on every change) | Same API and shape (edit them in the Phone section of smabo-web's Config tab). IMU on/off and rate, camera on/off, whether video goes outside, whether text or audio goes outside, speech bubbles, ignoring repeated sentences, speech on/off and expressions take effect at once. Wake word, recognition language, auto-hiding the face and whether image processing results go outside are only stored |
+| Serves its settings over REST (`GET/POST /config`, port 8081) telling the port in `/hello` and every change on `/phone/config` | Same API and shape (edit them in the Phone section of smabo-web's Config tab). IMU on/off and rate, camera on/off, whether video goes outside, whether text or audio goes outside, speech bubbles, ignoring repeated sentences, speech on/off and expressions take effect at once. Wake word, recognition language, auto-hiding the face and whether image processing results go outside are only stored |
 | Expressions can be edited over REST (`/face/schema`, `/face/expressions`, `/face/preview.png`) | Same API and schema (`smabo_sim/phone/expressions.py`; a test checks it matches smabo-app's `test/face_schema.json`). It also draws size, rotation, eyelid tilt and highlights. The preview is a PNG rendered by the sim. Edited expressions go into `phone.face.expressions` and are saved with `--save` |
 | After the wake word, recognizes speech on the phone and sends the text on `/speech_to_text`. When set to send audio outside, sends the recorded 16 kHz WAV on `/speech/audio` instead (a program outside transcribes it) | Text entered on the `/phone` page or with `POST /phone/speech {"text": "..."}` is sent as recognized text on `/speech_to_text`. A recording from the host's microphone with `{"listen": true}` (ends after 1.5 s of silence like the app; needs `pip install -e '.[voice]'`) and a WAV posted as `audio/wav` are sent on `/speech/audio`. Wake word detection is not reproduced |
 
@@ -209,7 +209,7 @@ smabo-sim reproduces not only the ESP32 but also the phone in the front holder (
 
 | Layer | Files | Role |
 |---|---|---|
-| Firmware | `firmware.py`, `robot.py`, `http_api.py`, `link.py` | A port of the ESP32's logic: converting cmd_vel to left/right duty (open loop in `dc_drive` with the `dc.min_duty` floor; in `encoder_drive`, PI speed control on the wheel speeds measured by the encoders; including the 0.5 s stop timeout), servo trajectory following and speed limits, random motion with `servos.behavior: "random"` (`random_motion.py`, moving each group in `servos.random_groups` with the same calculation as the real robot), enabling and disabling by mode, publish rates, the REST API (only the ESP32's endpoints), reconnecting. `/view` and `/phone` are `build_sim_app` on a separate port |
+| Firmware | `firmware.py`, `robot.py`, `robot_info.py`, `http_api.py`, `link.py` | A port of the ESP32's logic: converting cmd_vel to left/right duty (open loop in `dc_drive` with the `dc.min_duty` floor; in `encoder_drive`, PI speed control on the wheel speeds measured by the encoders; including the 0.5 s stop timeout), servo trajectory following and speed limits, random motion with `servos.behavior: "random"` (`random_motion.py`, moving each group in `servos.random_groups` with the same calculation as the real robot), enabling and disabling by mode, publish rates, the REST API (only the ESP32's endpoints), reconnecting. `/view` and `/phone` are `build_sim_app` on a separate port |
 | Engine | `engines/` | What actually happens: wheel motion, encoders, LiDAR. Replaceable |
 | Models | `models.py` | The setup for each roadmap step (which parts there are, the ESP32's modes, the enabled servos). The MJCF builder and the engines read it |
 | View | `view.py` | The 3D view for browsers (`/view`). Streams MuJoCo's off-screen rendering as MJPEG; the view is controlled by dragging |
@@ -258,5 +258,5 @@ smabo-sim export-map smabo_sim/worlds/room.yaml -o ../smabo-ros/smabo_navigation
 
 ## Versions and compatibility
 
-Combine smabo repositories with the same minor number (`0.2.x`, etc.). The rule for the protocol number is in
+Combine smabo repositories that speak the same protocol number; their version numbers need not match. The rule is in
 [smabo-protocol's README](https://github.com/smabo-smartphone-robot/smabo-protocol/blob/main/README_en.md#versions-and-compatibility).

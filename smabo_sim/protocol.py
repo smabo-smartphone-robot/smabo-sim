@@ -1,20 +1,22 @@
 """What the simulated ESP32 and phone exchange with the server.
 
 Same handshake as the real devices (smabo-esp32's server_link.py, smabo-app's
-ros_compat.dart): connect to the path of the role, ``ws://<server>:9090/esp32``
-or ``/app`` (smabo-app on the phone, or smabo_hub run on a PC), advertise what
-we publish, subscribe to what we read. The tables come from smabo-protocol
-(protocol_gen.py, generated).
+ros_compat.dart): connect to ``ws://<server>:9090`` (smabo-app on the phone, or
+smabo_hub run on a PC), advertise what we publish, subscribe to what we read,
+and say who we are. The tables come from smabo-protocol (protocol_gen.py,
+generated).
 """
 
 # Topic tables and protocol number, generated from smabo-protocol.
-from .protocol_gen import (APP_ADVERTISE, APP_ENDPOINT, APP_SUBSCRIBE,  # noqa: F401
-                           ESP32_ADVERTISE, ESP32_ENDPOINT, ESP32_SUBSCRIBE, PROTOCOL_VERSION)
+from .protocol_gen import (APP_ADVERTISE, APP_SUBSCRIBE, ESP32_ADVERTISE,  # noqa: F401
+                           ESP32_SUBSCRIBE, PROTOCOL_VERSION)
 
 
-def hello_msg(client: str, version: str) -> dict:
-    """``/hello`` (smabo_interfaces/Hello) for ``client`` ("smabo-sim (esp32)" …)."""
-    return {"protocol": PROTOCOL_VERSION, "client": client, "version": version}
+def hello_msg(client: str, version: str, http_port: int = 0) -> dict:
+    """``/hello`` (smabo_interfaces/Hello). ``client``: the name of what is simulated, so
+    smabo-web treats it as that; ``http_port``: its REST API (0: none)."""
+    return {"client": client, "version": f"{version} (smabo-sim)", "protocol": PROTOCOL_VERSION,
+            "http_port": http_port}
 
 
 def server_info_warning(msg: dict, client: str) -> str | None:
