@@ -37,8 +37,8 @@ flowchart LR
     view["simulator views :8090<br/>/view・/phone"]
   end
   hub["server :9090<br/>smabo-app, or smabo_hub run on a PC"]
-  fw <-->|"WebSocket<br/>↑ /esp32/wheel_vels・joint_states・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| hub
-  ph <-->|"WebSocket<br/>↑ /app/imu/data・gps/fix …<br/>↓ /robot_face/expression・/robot_face/look_at・/speech/say"| hub
+  fw <-->|"WebSocket<br/>↑ /wheel_vels・joint_states・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| hub
+  ph <-->|"WebSocket<br/>↑ /imu/data・gps/fix …<br/>↓ /robot_face/expression・/robot_face/look_at・/speech/say"| hub
   web <-->|WebSocket| hub
   web -->|"REST /config /mode"| fw
   classDef here fill:#fde7c8,stroke:#d9822b,stroke-width:3px,color:#222
@@ -64,14 +64,14 @@ python3 -m venv .venv
 .venv/bin/smabo-sim                        # connects to the server at ws://localhost:9090
 ```
 
-Open `http://localhost:9090/` in a browser to get smabo-web. The ESP32 address (REST) is announced by the simulator on `/esp32/config_url`, so it becomes `http://localhost:80` automatically.
+Open `http://localhost:9090/` in a browser to get smabo-web. The ESP32 address (REST) is announced by the simulator on `/config_url`, so it becomes `http://localhost:80` automatically.
 
 - To try the phone part with the real smabo-app, connect to the server in smabo-app instead of smabo_hub (the iOS Simulator works too). Add `--no-phone` and give the phone's address with `--host` / `--port`.
-- To try navigation or motion planning, connect smabo-ros to the server (`hub_url:=ws://localhost:9090/`, or `ws://host.docker.internal:9090/` from Docker). Give it the same map as the simulator's world and you can navigate right away. Start smabo-ros with the robot configuration that has the drive base and an LD19, `SMABO_ROBOT=mobile` (`mount: dg01d_e`).
+- To try navigation or motion planning, connect smabo-ros to the server (`hub_url:=ws://localhost:9090`, or `ws://host.docker.internal:9090` from Docker). Give it the same map as the simulator's world and you can navigate right away. Start smabo-ros with the robot configuration that has the drive base and an LD19, `SMABO_ROBOT=mobile` (`mount: dg01d_e`).
 
 ```bash
 cd ../smabo-ros
-SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090/ \
+SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090 \
   SMABO_MAP=/opt/smabo_ws/src/smabo-ros/smabo_navigation/maps/sim_room.yaml docker compose up
 ```
 
@@ -85,7 +85,7 @@ The ports are the same as on the real robot.
 | 8081 (`--phone-port`) | The phone's settings REST API (`GET/POST /config`) | Same as smabo-app |
 | 8090 (`--view-port`) | Simulator-only pages: the 3D view `/view`, the phone's screen and camera `/phone` | None |
 
-If port 80 cannot be opened (not root on Linux, or another program uses it), 8080 is used instead. Either way the number is announced on `/esp32/config_url`, so smabo-web needs no setting.
+If port 80 cannot be opened (not root on Linux, or another program uses it), 8080 is used instead. Either way the number is announced on `/config_url`, so smabo-web needs no setting.
 
 ### MuJoCo (physics and 3D viewer)
 
@@ -171,13 +171,13 @@ smabo-sim reproduces not only the ESP32 but also the phone in the front holder (
 | smabo-app | smabo-sim |
 |---|---|
 | Draws the face from `/robot_face/expression`, `/robot_face/look_at` and `/speech/say` | Receives the same topics and draws the face on the phone's screen in the MuJoCo world. Expressions are chosen by name (`/robot_face/expression` is a String, case-insensitive). It starts with the app's 8 templates; gaze tracking, blinking and speech bubbles use the same calculations as the app |
-| Sends `/app/imu/data` at 100 Hz | Sends the same format with the same complementary filter. The values come from MuJoCo accelerometer and gyro sensors at the phone's position (in the device's frame) |
-| Sends the camera video to smabo-web over WebRTC (`/webrtc/preview` → `/app/webrtc/preview/offer` → `/webrtc/preview/answer`). While a program outside is connected and "video" is set to be sent outside, it sends there too (`/app/webrtc/offer` → `/webrtc/answer`) | Sends the MuJoCo front camera's video with the same steps. smabo-ros's `webrtc_camera_node` turns it into `/camera/image_raw`. It can also be seen at `http://localhost:8090/phone` |
-| Sends `/app/gps/fix` whenever the position changes | Sends the same format (`sensor_msgs/NavSatFix`, frame `gps`) every `phone.gps.rate` (default 1 Hz). With the world's x as east and y as north, the distance from `phone.gps.origin` (default: Tokyo Station) becomes latitude and longitude, plus noise of `phone.gps.accuracy` (default 3 m). `phone.gps.enabled: false` stops it |
+| Sends `/imu/data` at 100 Hz | Sends the same format with the same complementary filter. The values come from MuJoCo accelerometer and gyro sensors at the phone's position (in the device's frame) |
+| Sends the camera video to smabo-web over WebRTC (`/webrtc/preview` → `/webrtc/preview/offer` → `/webrtc/preview/answer`). While a program outside is connected and "video" is set to be sent outside, it sends there too (`/webrtc/offer` → `/webrtc/answer`) | Sends the MuJoCo front camera's video with the same steps. smabo-ros's `webrtc_camera_node` turns it into `/camera/image_raw`. It can also be seen at `http://localhost:8090/phone` |
+| Sends `/gps/fix` whenever the position changes | Sends the same format (`sensor_msgs/NavSatFix`, frame `gps`) every `phone.gps.rate` (default 1 Hz). With the world's x as east and y as north, the distance from `phone.gps.origin` (default: Tokyo Station) becomes latitude and longitude, plus noise of `phone.gps.accuracy` (default 3 m). `phone.gps.enabled: false` stops it |
 | Reads `/speech/say` aloud with flutter_tts | Reads it aloud with the host's speech synthesis (`say` on macOS, `espeak-ng` on Linux). The language is `phone.tts.language` (default `ja-JP` → Kyoko); voice and speed are `phone.tts.voice` and `phone.tts.rate`. A new utterance stops the current one (same as the app). `--mute` or `phone.tts.enabled: false` leaves only the speech bubble |
-| Serves its settings over REST (`GET/POST /config`, port 8081) and announces them on `/app/phone/config_url` (every 5 s) and `/app/phone/config` (on every change) | Same API and shape (edit them in the Phone section of smabo-web's Config tab). IMU on/off and rate, camera on/off, whether video goes outside, whether text or audio goes outside, speech bubbles, ignoring repeated sentences, speech on/off and expressions take effect at once. Wake word, recognition language, auto-hiding the face and whether image processing results go outside are only stored |
+| Serves its settings over REST (`GET/POST /config`, port 8081) and announces them on `/phone/config_url` (every 5 s) and `/phone/config` (on every change) | Same API and shape (edit them in the Phone section of smabo-web's Config tab). IMU on/off and rate, camera on/off, whether video goes outside, whether text or audio goes outside, speech bubbles, ignoring repeated sentences, speech on/off and expressions take effect at once. Wake word, recognition language, auto-hiding the face and whether image processing results go outside are only stored |
 | Expressions can be edited over REST (`/face/schema`, `/face/expressions`, `/face/preview.png`) | Same API and schema (`smabo_sim/phone/expressions.py`; a test checks it matches smabo-app's `test/face_schema.json`). It also draws size, rotation, eyelid tilt and highlights. The preview is a PNG rendered by the sim. Edited expressions go into `phone.face.expressions` and are saved with `--save` |
-| After the wake word, recognizes speech on the phone and sends the text on `/app/speech_to_text`. When set to send audio outside, sends the recorded 16 kHz WAV on `/app/speech/audio` instead (a program outside transcribes it) | Text entered on the `/phone` page or with `POST /phone/speech {"text": "..."}` is sent as recognized text on `/app/speech_to_text`. A recording from the host's microphone with `{"listen": true}` (ends after 1.5 s of silence like the app; needs `pip install -e '.[voice]'`) and a WAV posted as `audio/wav` are sent on `/app/speech/audio`. Wake word detection is not reproduced |
+| After the wake word, recognizes speech on the phone and sends the text on `/speech_to_text`. When set to send audio outside, sends the recorded 16 kHz WAV on `/speech/audio` instead (a program outside transcribes it) | Text entered on the `/phone` page or with `POST /phone/speech {"text": "..."}` is sent as recognized text on `/speech_to_text`. A recording from the host's microphone with `{"listen": true}` (ends after 1.5 s of silence like the app; needs `pip install -e '.[voice]'`) and a WAV posted as `audio/wav` are sent on `/speech/audio`. Wake word detection is not reproduced |
 
 - The phone's position follows the CAD: it sits sideways in the holder on the front of the body (an 11 mm slot), screen facing forward.
 - The front camera is at the phone's top edge. Which side is set with `phone.camera_side` (`robot_left` (default) or `robot_right`). This also sets the IMU axes (z out of the screen, y toward the camera).

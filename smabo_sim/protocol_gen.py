@@ -2,18 +2,18 @@
 
 Imported by smabo_sim/protocol.py."""
 
-PROTOCOL_VERSION = 4
+PROTOCOL_VERSION = 5
 
-ESP32_PREFIX = "/esp32"
+ESP32_ENDPOINT = "/esp32"
 ESP32_ADVERTISE = (
-    ("/esp32/config",       "std_msgs/msg/String"),
-    ("/esp32/wheel_vels",   "smabo_interfaces/msg/WheelVels"),
-    ("/esp32/joint_states", "sensor_msgs/msg/JointState"),
-    ("/esp32/scan",         "sensor_msgs/msg/LaserScan"),
-    ("/esp32/range",        "sensor_msgs/msg/Range"),
-    ("/esp32/pong",         "std_msgs/msg/String"),
-    ("/esp32/config_url",   "std_msgs/msg/String"),
-    ("/esp32/hello",        "smabo_interfaces/msg/Hello"),
+    ("/config",       "std_msgs/msg/String"),
+    ("/wheel_vels",   "smabo_interfaces/msg/WheelVels"),
+    ("/joint_states", "sensor_msgs/msg/JointState"),
+    ("/scan",         "sensor_msgs/msg/LaserScan"),
+    ("/range",        "sensor_msgs/msg/Range"),
+    ("/pong",         "std_msgs/msg/String"),
+    ("/config_url",   "std_msgs/msg/String"),
+    ("/hello",        "smabo_interfaces/msg/Hello"),
 )
 ESP32_SUBSCRIBE = (
     ("/cmd_vel",          "geometry_msgs/msg/Twist"),
@@ -22,26 +22,26 @@ ESP32_SUBSCRIBE = (
     ("/server/info",      "smabo_interfaces/msg/ServerInfo"),
 )
 
-APP_PREFIX = "/app"
+APP_ENDPOINT = "/app"
 APP_ADVERTISE = (
-    ("/app/imu/data",                     "sensor_msgs/msg/Imu"),
-    ("/app/gps/fix",                      "sensor_msgs/msg/NavSatFix"),
-    ("/app/speech/audio",                 "smabo_interfaces/msg/SpeechAudio"),
-    ("/app/webrtc/offer",                 "smabo_interfaces/msg/SessionDescription"),
-    ("/app/webrtc/ice_candidate",         "smabo_interfaces/msg/IceCandidate"),
-    ("/app/phone/config",                 "std_msgs/msg/String"),
-    ("/app/phone/config_url",             "std_msgs/msg/String"),
-    ("/app/speech_to_text",               "smabo_interfaces/msg/SpeechText"),
-    ("/app/webrtc/preview/offer",         "smabo_interfaces/msg/SessionDescription"),
-    ("/app/vision/config",                "std_msgs/msg/String"),
-    ("/app/vision/detections",            "vision_msgs/msg/Detection2DArray"),
-    ("/app/vision/markers",               "smabo_interfaces/msg/Markers"),
-    ("/app/cmd_vel",                      "geometry_msgs/msg/Twist"),
-    ("/app/joint_trajectory",             "trajectory_msgs/msg/JointTrajectory"),
-    ("/app/hello",                        "smabo_interfaces/msg/Hello"),
-    ("/app/speech/say/result",            "smabo_interfaces/msg/CommandResult"),
-    ("/app/robot_face/expression/result", "smabo_interfaces/msg/CommandResult"),
-    ("/app/camera/snapshot/result",       "smabo_interfaces/msg/CameraSnapshotResult"),
+    ("/imu/data",                     "sensor_msgs/msg/Imu"),
+    ("/gps/fix",                      "sensor_msgs/msg/NavSatFix"),
+    ("/speech/audio",                 "smabo_interfaces/msg/SpeechAudio"),
+    ("/webrtc/offer",                 "smabo_interfaces/msg/SessionDescription"),
+    ("/webrtc/ice_candidate",         "smabo_interfaces/msg/IceCandidate"),
+    ("/phone/config",                 "std_msgs/msg/String"),
+    ("/phone/config_url",             "std_msgs/msg/String"),
+    ("/speech_to_text",               "smabo_interfaces/msg/SpeechText"),
+    ("/webrtc/preview/offer",         "smabo_interfaces/msg/SessionDescription"),
+    ("/vision/config",                "std_msgs/msg/String"),
+    ("/vision/detections",            "vision_msgs/msg/Detection2DArray"),
+    ("/vision/markers",               "smabo_interfaces/msg/Markers"),
+    ("/cmd_vel",                      "geometry_msgs/msg/Twist"),
+    ("/joint_trajectory",             "trajectory_msgs/msg/JointTrajectory"),
+    ("/hello",                        "smabo_interfaces/msg/Hello"),
+    ("/speech/say/result",            "smabo_interfaces/msg/CommandResult"),
+    ("/robot_face/expression/result", "smabo_interfaces/msg/CommandResult"),
+    ("/camera/snapshot/result",       "smabo_interfaces/msg/CameraSnapshotResult"),
 )
 APP_SUBSCRIBE = (
     ("/robot_face/expression",        "smabo_interfaces/msg/ExpressionCommand"),

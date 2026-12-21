@@ -103,7 +103,7 @@ class CameraStreamer:
     render : callable() -> (H, W, 3) uint8 RGB
         Renders one camera frame (called on the asyncio thread).
     publish : callable(topic, msg)
-        Publishes a rosbridge message as the app (``/app`` prefix added here).
+        Publishes a rosbridge message as the app.
     fps : float
         Camera frame rate.
     """

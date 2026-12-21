@@ -39,8 +39,8 @@ flowchart LR
     view["シミュレータの画面 :8090<br/>/view・/phone"]
   end
   hub["サーバー :9090<br/>smabo-app、または PC で動かす smabo_hub"]
-  fw <-->|"WebSocket<br/>↑ /esp32/wheel_vels・joint_states・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| hub
-  ph <-->|"WebSocket<br/>↑ /app/imu/data・gps/fix …<br/>↓ /robot_face/expression・/robot_face/look_at・/speech/say"| hub
+  fw <-->|"WebSocket<br/>↑ /wheel_vels・joint_states・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| hub
+  ph <-->|"WebSocket<br/>↑ /imu/data・gps/fix …<br/>↓ /robot_face/expression・/robot_face/look_at・/speech/say"| hub
   web <-->|WebSocket| hub
   web -->|"REST /config /mode"| fw
   classDef here fill:#fde7c8,stroke:#d9822b,stroke-width:3px,color:#222
@@ -66,14 +66,14 @@ python3 -m venv .venv
 .venv/bin/smabo-sim                        # ws://localhost:9090 のサーバーへ接続
 ```
 
-ブラウザで `http://localhost:9090/` を開くと smabo-web が出ます。ESP32 の接続先（REST）は、シミュレータが `/esp32/config_url` で知らせるので自動で `http://localhost:80` になります。
+ブラウザで `http://localhost:9090/` を開くと smabo-web が出ます。ESP32 の接続先（REST）は、シミュレータが `/config_url` で知らせるので自動で `http://localhost:80` になります。
 
 - スマホの部分も本物の smabo-app で試すときは、smabo_hub の代わりに smabo-app のサーバーにつなぎます（iOS シミュレータでも可）。`--no-phone` を付け、スマホの場所を `--host` / `--port` で指定します。
-- ナビゲーションや動作計画を試すときは、smabo-ros をサーバーにつなぎます（`hub_url:=ws://localhost:9090/`、Docker では `ws://host.docker.internal:9090/`）。シミュレータのワールドと同じ地図を渡すと、すぐにナビゲーションできます。smabo-ros は、台車と LD19 があるロボットの構成 `SMABO_ROBOT=mobile`（`mount: dg01d_e`）で起動します。
+- ナビゲーションや動作計画を試すときは、smabo-ros をサーバーにつなぎます（`hub_url:=ws://localhost:9090`、Docker では `ws://host.docker.internal:9090`）。シミュレータのワールドと同じ地図を渡すと、すぐにナビゲーションできます。smabo-ros は、台車と LD19 があるロボットの構成 `SMABO_ROBOT=mobile`（`mount: dg01d_e`）で起動します。
 
 ```bash
 cd ../smabo-ros
-SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090/ \
+SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090 \
   SMABO_MAP=/opt/smabo_ws/src/smabo-ros/smabo_navigation/maps/sim_room.yaml docker compose up
 ```
 
@@ -87,7 +87,7 @@ SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090/ \
 | 8081（`--phone-port`） | スマホの設定 REST API（`GET/POST /config`） | smabo-app と同じ |
 | 8090（`--view-port`） | シミュレータだけの画面：3D 表示 `/view`、スマホの画面とカメラ `/phone` | なし |
 
-80 番を開けないとき（Linux で root でない、ほかのプログラムが使っている）は、自動で 8080 にします。どちらの番号になっても `/esp32/config_url` で知らせるので、smabo-web の設定は要りません。
+80 番を開けないとき（Linux で root でない、ほかのプログラムが使っている）は、自動で 8080 にします。どちらの番号になっても `/config_url` で知らせるので、smabo-web の設定は要りません。
 
 ### MuJoCo（物理演算と 3D ビューアー）
 
@@ -173,13 +173,13 @@ smabo-sim は ESP32 だけでなく、前面ホルダーに挿したスマホ（
 | smabo-app | smabo-sim |
 |---|---|
 | `/robot_face/expression`・`/robot_face/look_at`・`/speech/say` を受けて顔を描く | 同じトピックを受けて、MuJoCo の世界のスマホ画面に顔を描く。表情は名前で選ぶ（`/robot_face/expression` は String、大文字小文字は区別しない）。初期はアプリのテンプレート 8 種、視線の追従・まばたき・吹き出しもアプリと同じ計算 |
-| `/app/imu/data` を 100 Hz で送る | 同じ形式・同じ相補フィルタで送る。値はスマホの位置にある MuJoCo の加速度・ジャイロセンサー（端末の座標系） |
-| カメラ映像を WebRTC で smabo-web に送る（`/webrtc/preview` → `/app/webrtc/preview/offer` → `/webrtc/preview/answer`）。外部のプログラムがつながっていて「映像」を外部に送る設定のときは、そちらにも送る（`/app/webrtc/offer` → `/webrtc/answer`） | 同じ手順で、MuJoCo の前面カメラの映像を送る。smabo-ros の `webrtc_camera_node` が `/camera/image_raw` にする。`http://localhost:8090/phone` でも見られる |
-| `/app/gps/fix` を位置が変わるたびに送る | 同じ形式（`sensor_msgs/NavSatFix`、frame `gps`）で `phone.gps.rate`（既定 1 Hz）ごとに送る。ワールドの x を東、y を北として、`phone.gps.origin`（既定は東京駅）からの距離を緯度経度に直し、`phone.gps.accuracy`（既定 3 m）ぶんのノイズを加える。`phone.gps.enabled: false` で止まる |
+| `/imu/data` を 100 Hz で送る | 同じ形式・同じ相補フィルタで送る。値はスマホの位置にある MuJoCo の加速度・ジャイロセンサー（端末の座標系） |
+| カメラ映像を WebRTC で smabo-web に送る（`/webrtc/preview` → `/webrtc/preview/offer` → `/webrtc/preview/answer`）。外部のプログラムがつながっていて「映像」を外部に送る設定のときは、そちらにも送る（`/webrtc/offer` → `/webrtc/answer`） | 同じ手順で、MuJoCo の前面カメラの映像を送る。smabo-ros の `webrtc_camera_node` が `/camera/image_raw` にする。`http://localhost:8090/phone` でも見られる |
+| `/gps/fix` を位置が変わるたびに送る | 同じ形式（`sensor_msgs/NavSatFix`、frame `gps`）で `phone.gps.rate`（既定 1 Hz）ごとに送る。ワールドの x を東、y を北として、`phone.gps.origin`（既定は東京駅）からの距離を緯度経度に直し、`phone.gps.accuracy`（既定 3 m）ぶんのノイズを加える。`phone.gps.enabled: false` で止まる |
 | `/speech/say` を flutter_tts で読み上げる | ホストの音声合成で読み上げる（macOS は `say`、Linux は `espeak-ng`）。言語は `phone.tts.language`（既定 `ja-JP` → Kyoko）、声と速さは `phone.tts.voice`・`phone.tts.rate`。新しい発話は今の発話を止める（アプリと同じ）。`--mute` か `phone.tts.enabled: false` で吹き出しだけになる |
-| 設定を REST（`GET/POST /config`、ポート 8081）で公開し、`/app/phone/config_url`（5 秒ごと）と `/app/phone/config`（変更のたび）で知らせる | 同じ API・同じ形（smabo-web の Config タブの Phone 欄で編集）。IMU のオン/オフと周期、カメラのオン/オフ、映像を外部に送るか、文字と音声のどちらを外部に送るか、吹き出し、同じ文の読み上げを無視、読み上げのオン/オフ、表情がその場で効く。ウェイクワード・認識言語・顔の自動非表示・画像処理の結果を外部に送るかは値を持つだけ |
+| 設定を REST（`GET/POST /config`、ポート 8081）で公開し、`/phone/config_url`（5 秒ごと）と `/phone/config`（変更のたび）で知らせる | 同じ API・同じ形（smabo-web の Config タブの Phone 欄で編集）。IMU のオン/オフと周期、カメラのオン/オフ、映像を外部に送るか、文字と音声のどちらを外部に送るか、吹き出し、同じ文の読み上げを無視、読み上げのオン/オフ、表情がその場で効く。ウェイクワード・認識言語・顔の自動非表示・画像処理の結果を外部に送るかは値を持つだけ |
 | 表情を REST（`/face/schema`・`/face/expressions`・`/face/preview.png`）で編集できる | 同じ API・同じスキーマ（`smabo_sim/phone/expressions.py`。smabo-app の `test/face_schema.json` と一致することをテストで確認）。大きさ・回転・まぶたの傾き・ハイライトの有無も描く。プレビューは sim の描画で PNG にしたもの。編集した表情は `phone.face.expressions` に入り、`--save` で保存される |
-| ウェイクワードのあと発話をスマホで認識し、文字を `/app/speech_to_text` で送る。音声を外部に送る設定のときは、録音した 16 kHz の WAV を `/app/speech/audio` で送る（文字起こしは外部のプログラム） | `/phone` ページか `POST /phone/speech {"text": "..."}` で入力した文を、認識した文字として `/app/speech_to_text` で送る。`{"listen": true}` でホストのマイクから録音したもの（アプリと同じく無音 1.5 秒で終了、`pip install -e '.[voice]'` が必要）と、`audio/wav` で送った WAV は `/app/speech/audio` で送る。ウェイクワードの検出は再現しない |
+| ウェイクワードのあと発話をスマホで認識し、文字を `/speech_to_text` で送る。音声を外部に送る設定のときは、録音した 16 kHz の WAV を `/speech/audio` で送る（文字起こしは外部のプログラム） | `/phone` ページか `POST /phone/speech {"text": "..."}` で入力した文を、認識した文字として `/speech_to_text` で送る。`{"listen": true}` でホストのマイクから録音したもの（アプリと同じく無音 1.5 秒で終了、`pip install -e '.[voice]'` が必要）と、`audio/wav` で送った WAV は `/speech/audio` で送る。ウェイクワードの検出は再現しない |
 
 - スマホの位置は CAD に合わせています。本体前面のホルダー（11 mm の溝）に横向きで挿し、画面は前向きです。
 - 前面カメラはスマホの上端にあります。どちら側かは `phone.camera_side`（`robot_left`（既定）か `robot_right`）で指定します。IMU の軸もこれで決まります（z は画面の外向き、y はカメラ側）。

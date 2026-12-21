@@ -88,9 +88,9 @@ def test_typed_text_is_sent_as_recognized_speech():
     phone, _, _ = make_phone(sent)
     phone.on_server_connect()
     ops = [json.loads(s) for s in sent]
-    assert {"op": "advertise", "topic": "/app/speech_to_text", "type": "smabo_interfaces/msg/SpeechText"} in ops
+    assert {"op": "advertise", "topic": "/speech_to_text", "type": "smabo_interfaces/msg/SpeechText"} in ops
     phone.recognized("前に進んで")
-    assert json.loads(sent[-1]) == {"op": "publish", "topic": "/app/speech_to_text",
+    assert json.loads(sent[-1]) == {"op": "publish", "topic": "/speech_to_text",
                                     "msg": {"text": "前に進んで"}}
 
 
@@ -99,11 +99,11 @@ def test_utterance_is_sent_as_base64_audiodata():
     phone, _, _ = make_phone(sent)
     phone.on_server_connect()
     ops = [json.loads(s) for s in sent]
-    assert {"op": "advertise", "topic": "/app/speech/audio",
+    assert {"op": "advertise", "topic": "/speech/audio",
             "type": "smabo_interfaces/msg/SpeechAudio"} in ops
     phone.send_utterance(voice.pcm_to_wav(np.zeros(4410, np.int16), 44100))   # resampled
     frame = json.loads(sent[-1])
-    assert frame["topic"] == "/app/speech/audio"
+    assert frame["topic"] == "/speech/audio"
     pcm, rate = voice.wav_to_pcm(base64.b64decode(frame["msg"]["data"]))
     assert rate == 16000 and len(pcm) == 1600
     phone.cfg.update({"phone": {"voice": {"enabled": False}}})
@@ -175,10 +175,10 @@ def test_speech_endpoint(monkeypatch):
         async with TestClient(TestServer(build_sim_app(robot, phone))) as c:
             r = await c.post("/phone/speech", json={"text": "前に進んで"})
             assert (await r.json()) == {"ok": True, "sent": True, "text": True}
-            assert json.loads(sent[-1])["topic"] == "/app/speech_to_text"
+            assert json.loads(sent[-1])["topic"] == "/speech_to_text"
             wav = voice.pcm_to_wav(np.zeros(1600, np.int16))
             r = await c.post("/phone/speech", data=wav, headers={"Content-Type": "audio/wav"})
-            assert r.status == 200 and json.loads(sent[-1])["topic"] == "/app/speech/audio"
+            assert r.status == 200 and json.loads(sent[-1])["topic"] == "/speech/audio"
             r = await c.post("/phone/speech", data=b"junk", headers={"Content-Type": "audio/wav"})
             assert r.status == 400
             r = await c.post("/phone/speech", json={})
@@ -193,7 +193,7 @@ def _results(sent, topic):
     out = []
     for s in sent:
         f = json.loads(s)
-        if f.get("topic") == "/app" + topic:
+        if f.get("topic") == topic:
             out.append(f["msg"])
     return out
 

@@ -2,10 +2,11 @@
 
 Mirrors ``smabo-esp32/robot.py``:
 
-  * the same advertise / subscribe sets and ``/esp32/config`` push on every
-    connect to the server (smabo-app, or smabo_hub on a PC),
+  * the same connection to the server's ``/esp32`` path (smabo-app, or
+    smabo_hub on a PC), with the same advertise / subscribe sets and
+    ``/config`` push on every connect,
   * the same inbound topics (``/cmd_vel``, ``/joint_trajectory``, ``/ping``),
-  * the same outbound topics with the ``/esp32`` source prefix,
+  * the same outbound topics,
   * the same mode gating (servos / dc_drive / encoder_drive / lidar),
   * the same ``servos.behavior = "random"`` motion (``random_motion``),
   * the same REST semantics (``config_json`` / ``set_config`` / ``set_mode``).
@@ -32,7 +33,7 @@ from .config import Config
 from .engines import Engine
 from .firmware import DriveFirmware, ServoFirmware, trimmed
 from .models import RobotModel
-from .protocol import (ESP32_ADVERTISE, ESP32_PREFIX, ESP32_SUBSCRIBE, SERVER_PATH,
+from .protocol import (ESP32_ADVERTISE, ESP32_ENDPOINT, ESP32_SUBSCRIBE,
                        hello_msg, server_info_warning)
 from .random_motion import RandomMotion
 
@@ -108,7 +109,7 @@ class SimRobot:
         self.send(json.dumps(obj))
 
     def publish(self, topic: str, msg: dict) -> None:
-        self._frame({"op": "publish", "topic": ESP32_PREFIX + topic, "msg": msg})
+        self._frame({"op": "publish", "topic": topic, "msg": msg})
 
     def notice(self, message: str) -> None:
         self._frame({"op": "notice", "message": message})
@@ -123,7 +124,7 @@ class SimRobot:
     # connection lifecycle
     # ------------------------------------------------------------------ #
     def ws_path(self) -> str:
-        return self.cfg.get("server.path") or SERVER_PATH
+        return ESP32_ENDPOINT
 
     def on_server_connect(self) -> None:
         for topic, typ in ESP32_ADVERTISE:

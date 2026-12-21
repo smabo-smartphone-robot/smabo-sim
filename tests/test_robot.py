@@ -46,17 +46,17 @@ def test_rosbridge_connect_advertises_and_subscribes_like_the_esp32():
     robot.on_server_connect()
     adv = {(f["topic"], f["type"]) for f in out if f["op"] == "advertise"}
     sub = {(f["topic"], f["type"]) for f in out if f["op"] == "subscribe"}
-    assert ("/esp32/wheel_vels", "smabo_interfaces/msg/WheelVels") in adv
-    assert ("/esp32/scan", "sensor_msgs/msg/LaserScan") in adv
+    assert ("/wheel_vels", "smabo_interfaces/msg/WheelVels") in adv
+    assert ("/scan", "sensor_msgs/msg/LaserScan") in adv
     assert ("/cmd_vel", "geometry_msgs/msg/Twist") in sub
     assert ("/joint_trajectory", "trajectory_msgs/msg/JointTrajectory") in sub
-    assert robot.ws_path() == "/"
+    assert robot.ws_path() == "/esp32"
 
 
 def test_connect_publishes_config_without_wifi():
     robot, out, _ = make()
     robot.on_server_connect()
-    pub = [f for f in out if f["op"] == "publish" and f["topic"] == "/esp32/config"]
+    pub = [f for f in out if f["op"] == "publish" and f["topic"] == "/config"]
     assert len(pub) == 1
     cfg = json.loads(pub[0]["msg"]["data"])
     assert cfg["dc"]["wheel_separation"] == 0.13
@@ -71,7 +71,7 @@ def test_cmd_vel_drives_and_wheel_vel_reports_speed():
     robot._last_wheel_pub = clock.t
     run(robot, clock, 0.2)
     robot.publish_wheel_vel()
-    wv = [f for f in out if f.get("topic") == "/esp32/wheel_vels"][-1]["msg"]
+    wv = [f for f in out if f.get("topic") == "/wheel_vels"][-1]["msg"]
     assert wv["left"] == pytest.approx(0.2, rel=1e-3) and wv["right"] == pytest.approx(0.2, rel=1e-3)
     assert wv["dt"] == pytest.approx(0.2)
     assert robot.engine.pose().x == pytest.approx(0.04, rel=1e-2)
@@ -109,7 +109,7 @@ def test_servo_command_moves_joint_states():
                                                   "time_from_start": {"sec": 0, "nanosec": 0}}]})
     run(robot, clock, 1.0)
     robot.publish_joint_states()
-    js = [f for f in out if f.get("topic") == "/esp32/joint_states"][-1]["msg"]
+    js = [f for f in out if f.get("topic") == "/joint_states"][-1]["msg"]
     pos = dict(zip(js["name"], js["position"]))
     assert math.degrees(pos["arm_joint_1"]) == pytest.approx(30.0)
     assert js["header"]["stamp"] == {"sec": 1000, "nanosec": 250000000}
@@ -118,7 +118,7 @@ def test_servo_command_moves_joint_states():
 def test_scan_matches_ld06_message_shape_and_sees_walls():
     robot, out, _ = make()
     robot.publish_scan()
-    msg = [f for f in out if f.get("topic") == "/esp32/scan"][-1]["msg"]
+    msg = [f for f in out if f.get("topic") == "/scan"][-1]["msg"]
     assert msg["header"]["frame_id"] == "laser"
     assert len(msg["ranges"]) == 360 and msg["angle_min"] == 0.0
     assert msg["ranges"][0] == pytest.approx(5.0, abs=1e-3)      # +x wall
@@ -128,7 +128,7 @@ def test_scan_matches_ld06_message_shape_and_sees_walls():
 def test_scan_off_when_lidar_mode_off():
     robot, out, _ = make({"modes": {"lidar": False}})
     robot.publish_scan()
-    assert not [f for f in out if f.get("topic") == "/esp32/scan"]
+    assert not [f for f in out if f.get("topic") == "/scan"]
 
 
 @pytest.mark.parametrize("engine", ["kinematic", "mujoco"])
@@ -143,7 +143,7 @@ def test_distance_sensors_in_the_settings_are_simulated(engine):
         robot.engine = create_engine("mujoco", robot.engine.world, robot.cfg)
         robot.engine.step(0.01)
     robot.publish_ranges()
-    got = {f["msg"]["header"]["frame_id"]: f["msg"] for f in out if f.get("topic") == "/esp32/range"}
+    got = {f["msg"]["header"]["frame_id"]: f["msg"] for f in out if f.get("topic") == "/range"}
     assert set(got) == {"front", "left"}
     assert got["front"]["range"] == pytest.approx(4.93, abs=0.01)      # the wall at x = 5
     assert got["left"]["range"] is None and got["left"]["max_range"] == 2.0     # nothing in reach
@@ -153,7 +153,7 @@ def test_distance_sensors_in_the_settings_are_simulated(engine):
 def test_ping_is_echoed_on_pong():
     robot, out, _ = make()
     publish(robot, "/ping", {"data": "tok-1"})
-    assert out[-1] == {"op": "publish", "topic": "/esp32/pong", "msg": {"data": "tok-1"}}
+    assert out[-1] == {"op": "publish", "topic": "/pong", "msg": {"data": "tok-1"}}
 
 
 def test_set_mode_enforces_encoder_over_dc():
@@ -188,7 +188,7 @@ def test_rest_config_masks_wifi_password_and_keeps_it_on_echo():
 def test_hello_on_connect_and_warning_on_server_protocol_mismatch():
     robot, out, _ = make()
     robot.on_server_connect()
-    hello = [f for f in out if f.get("topic") == "/esp32/hello" and f["op"] == "publish"]
+    hello = [f for f in out if f.get("topic") == "/hello" and f["op"] == "publish"]
     assert hello[0]["msg"]["protocol"] == PROTOCOL_VERSION
     out.clear()
     publish(robot, "/server/info", {"protocol": PROTOCOL_VERSION, "server": "smabo-hub"})

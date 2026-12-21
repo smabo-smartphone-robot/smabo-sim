@@ -105,5 +105,5 @@ def test_sim_robot_drives_the_mujoco_engine():
     robot.publish_wheel_vel()
     robot.publish_scan()
     assert e.pose().x > 0.1
-    topics = [s for s in sent if '"/esp32/wheel_vels"' in s or '"/esp32/scan"' in s]
+    topics = [s for s in sent if '"/wheel_vels"' in s or '"/scan"' in s]
     assert len(topics) == 2
