@@ -1,15 +1,15 @@
-"""What the simulated ESP32 and phone exchange with the server.
+"""What the simulated smabo-mcu and phone exchange with the server.
 
-Same handshake as the real devices (smabo-esp32's server_link.py, smabo-app's
+Same handshake as the real devices (smabo-mcu's server_link.py, smabo-app's
 ros_compat.dart): connect to ``ws://<server>:9090`` (smabo-app on the phone, or
-smabo_hub run on a PC), advertise what we publish, subscribe to what we read,
+smabo_server run on a PC), advertise what we publish, subscribe to what we read,
 and say who we are. The tables come from smabo-protocol (protocol_gen.py,
 generated).
 """
 
 # Topic tables and protocol number, generated from smabo-protocol.
-from .protocol_gen import (APP_ADVERTISE, APP_SUBSCRIBE, ESP32_ADVERTISE,  # noqa: F401
-                           ESP32_SUBSCRIBE, PROTOCOL_VERSION)
+from .protocol_gen import (APP_ADVERTISE, APP_SUBSCRIBE, MCU_ADVERTISE,  # noqa: F401
+                           MCU_SUBSCRIBE, PROTOCOL_VERSION)
 
 
 def hello_msg(client: str, version: str, http_port: int = 0) -> dict:

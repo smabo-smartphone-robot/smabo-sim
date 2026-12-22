@@ -61,7 +61,7 @@ class Expression:
     id: int
     name: str
     left: Eye
-    right: Eye = None             # None = a copy of left
+    right: Eye = None  # type: ignore[assignment]  # None = a copy of left (__post_init__)
     blink: bool = True
     background: tuple = (0, 0, 0)
     per_eye: bool = False         # False: the right eye mirrors the left
@@ -119,7 +119,7 @@ def gaze_from_look_at(x: float, y: float, z: float) -> tuple[float, float]:
     return (max(-1.0, min(1.0, -y / fwd)), max(-1.0, min(1.0, -z / fwd)))
 
 
-def _find_font(size: int) -> ImageFont.ImageFont:
+def _find_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     """A font that can show Japanese if the OS has one; Pillow's default otherwise."""
     candidates = {
         "darwin": ["/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc",
@@ -252,7 +252,7 @@ class Face:
             self._eye(img, (cx, H * 0.5), eye, expr.background, is_left, rot, shape_rot)
         if self.state.bubble:
             self._bubble(img, self.state.bubble)
-        return np.asarray(img.resize((self.width, self.height), Image.LANCZOS))
+        return np.asarray(img.resize((self.width, self.height), Image.Resampling.LANCZOS))
 
     def _eye(self, img: Image.Image, center, eye: Eye, bg, is_left: bool,
              lid_rot: float = 0.0, shape_rot: float = 0.0) -> None:
@@ -284,7 +284,7 @@ class Face:
                 vx = ox + (r * 0.48 if is_left else -r * 0.48)
                 _stroke(d, [(bx, oy - r * 0.5), (vx, oy), (bx, oy + r * 0.5)], line, r * 0.18)
         if shape_rot:                        # Flutter's rotate is clockwise on screen
-            layer = layer.rotate(-shape_rot, resample=Image.BICUBIC, center=(ox, oy), fillcolor=bg)
+            layer = layer.rotate(-shape_rot, resample=Image.Resampling.BICUBIC, center=(ox, oy), fillcolor=bg)
         top = min(1.0, max(eye.lid_top, 1.0 - t))
         curve = r * 0.16
         lids = Image.new("L", layer.size, 0)
@@ -299,7 +299,7 @@ class Face:
                         *_quad_bezier((ox + r, edge), (ox, edge - curve), (ox - r, edge))[1:]], fill=255)
         if top > 0 or eye.lid_bottom > 0:
             if lid_rot:                      # the lids tilt, the eye stays upright
-                lids = lids.rotate(-lid_rot, resample=Image.BICUBIC, center=(ox, oy))
+                lids = lids.rotate(-lid_rot, resample=Image.Resampling.BICUBIC, center=(ox, oy))
             layer.paste(bg, (0, 0), lids)
         mask = Image.new("L", layer.size, 0)
         ImageDraw.Draw(mask).ellipse((ox - r, oy - r, ox + r, oy + r), fill=255)

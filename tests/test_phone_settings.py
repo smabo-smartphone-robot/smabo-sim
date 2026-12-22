@@ -99,7 +99,7 @@ def test_phone_rest_api():
     asyncio.run(go())
 
 
-def test_esp32_rest_has_no_phone_or_sim_keys():
+def test_mcu_rest_has_no_phone_or_sim_keys():
     async def go():
         cfg = Config()
         notices = []
@@ -109,7 +109,7 @@ def test_esp32_rest_has_no_phone_or_sim_keys():
             assert not {"phone", "sim", "view"} & set(body) and "dc" in body
             await client.post("/config", json={"phone": {"imu_rate": 5}, "dc": {"max_linear": 0.2}})
             assert cfg.get("phone.imu_rate") == 100.0 and cfg.get("dc.max_linear") == 0.2
-            assert any("not ESP32 settings" in n for n in notices)
+            assert any("not smabo-mcu settings" in n for n in notices)
     asyncio.run(go())
 
 

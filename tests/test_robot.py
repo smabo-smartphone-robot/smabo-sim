@@ -1,4 +1,4 @@
-"""SimRobot speaks the ESP32 protocol: frames in, frames out."""
+"""SimRobot speaks smabo-mcu protocol: frames in, frames out."""
 
 import json
 import math
@@ -41,7 +41,7 @@ def publish(robot, topic, msg):
     robot.on_message(json.dumps({"op": "publish", "topic": topic, "msg": msg}))
 
 
-def test_rosbridge_connect_advertises_and_subscribes_like_the_esp32():
+def test_rosbridge_connect_advertises_and_subscribes_like_the_mcu():
     robot, out, _ = make()
     robot.on_server_connect()
     adv = {(f["topic"], f["type"]) for f in out if f["op"] == "advertise"}
@@ -51,7 +51,7 @@ def test_rosbridge_connect_advertises_and_subscribes_like_the_esp32():
     assert ("/cmd_vel", "geometry_msgs/msg/Twist") in sub
     assert ("/joint_trajectory", "trajectory_msgs/msg/JointTrajectory") in sub
     said = {f["topic"]: f["msg"] for f in out if f["op"] == "publish"}
-    assert said["/hello"]["client"] == "smabo-esp32" and said["/hello"]["http_port"] == 80
+    assert said["/hello"]["client"] == "smabo-mcu" and said["/hello"]["http_port"] == 80
     assert said["/mobile_robot_info"]["enabled"] is True and said["/joint_info"]["arms"]
     assert "/sensor_info" in said
 
@@ -194,11 +194,11 @@ def test_hello_on_connect_and_warning_on_server_protocol_mismatch():
     hello = [f for f in out if f.get("topic") == "/hello" and f["op"] == "publish"]
     assert hello[0]["msg"]["protocol"] == PROTOCOL_VERSION
     out.clear()
-    publish(robot, "/server/info", {"protocol": PROTOCOL_VERSION, "server": "smabo-hub"})
+    publish(robot, "/server/info", {"protocol": PROTOCOL_VERSION, "server": "smabo-server"})
     assert not [f for f in out if f["op"] == "notice"]
     other = PROTOCOL_VERSION + 1
-    publish(robot, "/server/info", {"protocol": other, "server": "smabo-hub"})
-    publish(robot, "/server/info", {"protocol": other, "server": "smabo-hub"})
+    publish(robot, "/server/info", {"protocol": other, "server": "smabo-server"})
+    publish(robot, "/server/info", {"protocol": other, "server": "smabo-server"})
     notes = [f for f in out if f["op"] == "notice"]
     assert len(notes) == 1 and "protocol mismatch" in notes[0]["message"]   # warned once
 

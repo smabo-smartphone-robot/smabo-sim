@@ -1,12 +1,12 @@
 """The phone's settings as smabo-app exposes them: its REST ``/config``.
 
-smabo-app serves ``GET /config`` / ``POST /config`` on port 8081 (the ESP32's
+smabo-app serves ``GET /config`` / ``POST /config`` on port 8081 (smabo-mcu's
 REST API, same shape: a JSON tree, POST deep-merges a partial patch) and
 is told to the server in ``/hello`` (``http_port``); after every change it publishes
 the whole tree on ``/phone/config`` so open smabo-web pages refresh. This
 module is the simulator's copy of that contract (``lib/core/models/
 phone_config.dart`` in smabo-app), mapped onto the simulated phone's settings
-(``phone.*`` in the simulator's config, which are not on the ESP32's REST port).
+(``phone.*`` in the simulator's config, which are not on smabo-mcu's REST port).
 
     {
       "http":    {"port": int},                              read-only
@@ -25,7 +25,7 @@ phone_config.dart`` in smabo-app), mapped onto the simulated phone's settings
     }
 
 Unknown keys and read-only keys in a patch are ignored and listed back, like
-the ESP32 ignores what it doesn't know.
+smabo-mcu ignores what it doesn't know.
 """
 
 from __future__ import annotations

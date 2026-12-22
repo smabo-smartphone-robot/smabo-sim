@@ -1,9 +1,9 @@
 """Simulated smartphone: smabo-app's part of the robot.
 
-smabo-sim's ``SimRobot`` replaces smabo-esp32; ``SimPhone`` replaces smabo-app,
+smabo-sim's ``SimRobot`` replaces smabo-mcu; ``SimPhone`` replaces smabo-app,
 the phone in the robot's front holder. It connects to the server as its own
 client, as smabo-app does to the server running inside it (here the server is
-smabo_hub on a PC):
+smabo_server on a PC):
 
   * subscribes ``/robot_face/expression`` (std_msgs/String, an expression name), ``/robot_face/look_at``
     (geometry_msgs/PoseStamped) and ``/speech/say`` (std_msgs/String), and
@@ -237,7 +237,8 @@ class SimPhone:
 
     def _set_expression(self, name: str, gid: str) -> None:
         """``/robot_face/expression``, answered on ``/robot_face/expression/result``, like smabo-app."""
-        res = (lambda *a: self._result("/robot_face/expression/result", gid, *a))
+        def res(*a):
+            self._result("/robot_face/expression/result", gid, *a)
         if not name.strip():
             res("rejected", "empty")
         elif self.face.set_expression_by_name(name):
@@ -249,7 +250,8 @@ class SimPhone:
 
     def _say(self, text: str, gid: str) -> None:
         """``/speech/say``, answered on ``/speech/say/result``, like smabo-app's _sayWithResult."""
-        res = (lambda g, *a: self._result("/speech/say/result", g, *a))
+        def res(g, *a):
+            self._result("/speech/say/result", g, *a)
         if not text.strip():
             res(gid, "rejected", "empty")
             return

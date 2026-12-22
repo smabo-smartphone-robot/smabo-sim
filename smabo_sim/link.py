@@ -1,6 +1,6 @@
-"""WebSocket client to the server (smabo-app, or smabo_hub on a PC), auto-reconnecting.
+"""WebSocket client to the server (smabo-app, or smabo_server on a PC), auto-reconnecting.
 
-Equivalent of ``smabo-esp32/server_link.py``: connect out to
+Equivalent of ``smabo-mcu/server_link.py``: connect out to
 ``ws://<server.host>:<server.port><path>``, call ``on_connect`` after every
 (re)connect, retry every 3 s.
 """
@@ -23,7 +23,7 @@ class ServerLink:
         self._on_message = on_message
         self._on_connect = on_connect
         self._retry = retry
-        self._ws: aiohttp.ClientWebSocketResponse | None = None
+        self._ws: aiohttp.ClientWebSocketResponse[bool] | None = None
         self._queue: asyncio.Queue[str] = asyncio.Queue(maxsize=200)
         self.connected = False
 
@@ -60,7 +60,7 @@ class ServerLink:
                         self._queue.get_nowait()
                 await asyncio.sleep(self._retry)
 
-    async def _serve(self, ws: aiohttp.ClientWebSocketResponse, url: str) -> None:
+    async def _serve(self, ws: aiohttp.ClientWebSocketResponse[bool], url: str) -> None:
         self.connected = True
         log.info("connected to %s", url)
         self._on_connect()
@@ -74,7 +74,7 @@ class ServerLink:
         finally:
             writer.cancel()
 
-    async def _writer(self, ws: aiohttp.ClientWebSocketResponse) -> None:
+    async def _writer(self, ws: aiohttp.ClientWebSocketResponse[bool]) -> None:
         while True:
             text = await self._queue.get()
             await ws.send_str(text)

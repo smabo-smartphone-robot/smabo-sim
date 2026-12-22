@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "smabo-sim"
 version = "0.2.0"
-description = "Drop-in simulated smabo-esp32: same rosbridge topics and REST API, simulated hardware"
+description = "Drop-in simulated smabo-mcu: same rosbridge topics and REST API, simulated hardware"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 dependencies = [
@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff==0.17.8", "mypy==2.5.0", "types-PyYAML"]
 mujoco = ["mujoco>=3.1"]
 # cryptography 51.0.1: the DTLS handshake of aiortc never ends, no video comes
 webrtc = ["aiortc>=1.9", "cryptography<51"]
@@ -33,3 +33,9 @@ testpaths = ["tests"]
 
 [tool.setuptools.package-data]
 smabo_sim = ["worlds/*.yaml", "worlds/targets/*.png"]
+
+[tool.mypy]
+python_version = "3.10"
+# mujoco, aiortc and sounddevice are optional; without them their types are unknown
+ignore_missing_imports = true
+warn_unused_ignores = true

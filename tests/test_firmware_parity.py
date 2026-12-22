@@ -1,16 +1,18 @@
-"""The simulator's firmware ports against the real smabo-esp32 code.
+"""The simulator's firmware ports against the real smabo-mcu code.
 
 ``smabo_sim.firmware`` and ``smabo_sim.config.DEFAULTS`` are copies of the
 board's ``dc_motors.py`` and ``config.py`` (MicroPython modules that CPython
 cannot import as they are). These tests load the board's files from a
-smabo-esp32 checkout next to this repository, with a fake ``machine`` module,
+smabo-mcu checkout next to this repository, with a fake ``machine`` module,
 and check that the copies still behave the same. They are skipped when that
-checkout is not there.
+checkout is not there, unless SMABO_MCU_DIR names one (CI sets it): then a
+missing checkout fails instead.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 import types
 from pathlib import Path
@@ -18,12 +20,15 @@ from pathlib import Path
 import pytest
 
 from smabo_sim.config import DEFAULTS, Config
-from smabo_sim.firmware import DriveFirmware, trimmed
+from smabo_sim.firmware import DiffKinematics, DriveFirmware, trimmed
 
-ESP32 = Path(__file__).resolve().parents[2] / "smabo-esp32"
+_GIVEN = os.environ.get("SMABO_MCU_DIR")
+MCU = Path(_GIVEN) if _GIVEN else Path(__file__).resolve().parents[2] / "smabo-mcu"
 
-pytestmark = pytest.mark.skipif(not (ESP32 / "dc_motors.py").exists(),
-                                reason="smabo-esp32 is not checked out next to smabo-sim")
+if _GIVEN:
+    assert (MCU / "dc_motors.py").exists(), f"SMABO_MCU_DIR={_GIVEN} has no dc_motors.py"
+pytestmark = pytest.mark.skipif(not (MCU / "dc_motors.py").exists(),
+                                reason="smabo-mcu is not checked out next to smabo-sim")
 
 
 class _Pin:
@@ -60,16 +65,16 @@ def _load(name: str, make=lambda module: module):
     saved = sys.modules.get("machine")
     before = set(sys.modules)
     sys.modules["machine"] = fake
-    sys.path.insert(0, str(ESP32))
+    sys.path.insert(0, str(MCU))
     try:
-        spec = importlib.util.spec_from_file_location(f"esp32_{name}", ESP32 / f"{name}.py")
+        spec = importlib.util.spec_from_file_location(f"mcu_{name}", MCU / f"{name}.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return make(module)
     finally:
-        sys.path.remove(str(ESP32))
+        sys.path.remove(str(MCU))
         for other in set(sys.modules) - before - {"machine"}:
-            if str(getattr(sys.modules[other], "__file__", "")).startswith(str(ESP32)):
+            if str(getattr(sys.modules[other], "__file__", "")).startswith(str(MCU)):
                 del sys.modules[other]
         if saved is None:
             del sys.modules["machine"]
@@ -131,7 +136,7 @@ SCENARIOS = {
 def test_drive_matches_the_board(cmds, meas, closed_loop):
     cfg = Config(None)
     cfg.update({"dc": {"kick_ms": 0}})       # the simulator does not model the kick-start
-    board = _load("dc_motors", lambda m: m.DiffDrive(cfg))
+    board = _load("dc_motors", lambda m: m.WheelDrive(cfg))
     sim = DriveFirmware(cfg)
     board.set_closed_loop(closed_loop)
     sim.set_closed_loop(closed_loop)
@@ -150,7 +155,7 @@ def test_drive_matches_the_board(cmds, meas, closed_loop):
 def test_trim_matches_the_board(closed_loop):
     cfg = Config(None)
     cfg.update({"dc": {"kick_ms": 0, "trim": 0.04}})
-    board = _load("dc_motors", lambda m: m.DiffDrive(cfg))
+    board = _load("dc_motors", lambda m: m.WheelDrive(cfg))
     sim = DriveFirmware(cfg)
     board.set_closed_loop(closed_loop)
     sim.set_closed_loop(closed_loop)
@@ -163,3 +168,17 @@ def test_trim_matches_the_board(closed_loop):
         sim.update_speed(*trimmed(0.06, 0.06, 0.04), 0.05)
         assert sim.duty(now) == pytest.approx((_signed_duty(board.left), _signed_duty(board.right)),
                                               abs=1.5 / 1023), f"step {k}"
+
+
+def test_the_kinematics_match():
+    """drive_diff.Kinematics and DiffKinematics: same wheels and body speed."""
+    cfg = Config(None)
+    board = _load("drive_diff", lambda m: m.Kinematics(cfg))
+    sim = DiffKinematics(cfg)
+    assert board.WHEELS == sim.WHEELS
+    for vx, wz in ((0.2, 0.0), (0.0, 1.2), (-0.1, -0.7)):
+        assert board.wheels(vx, wz) == pytest.approx(sim.wheels(vx, wz))
+        w = sim.wheels(vx, wz)
+        assert board.body(w) == pytest.approx(sim.body(w))
+    assert board.full_speed() == pytest.approx(sim.full_speed())
+    assert board.trim((0.1, 0.1), 0.02) == pytest.approx(sim.trim((0.1, 0.1), 0.02))

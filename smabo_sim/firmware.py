@@ -1,10 +1,12 @@
-"""Ports of the smabo-esp32 firmware logic that shapes what the robot does.
+"""Ports of the smabo-mcu firmware logic that shapes what the robot does.
 
 These mirror the real board's behaviour (including its quirks) so the server
 and smabo-web see the same thing they would see on hardware:
 
-  * ``DriveFirmware``  ← dc_motors.DiffDrive: Twist → per-wheel duty by
-    differential kinematics and the cmd_vel dead-man timeout. Open loop
+  * ``DiffKinematics`` ← drive_diff.Kinematics: body speed ↔ wheel speeds of
+    a left and a right wheel (the only base the simulator has, as on the robot).
+  * ``DriveFirmware``  ← dc_motors.WheelDrive: Twist → per-wheel duty by
+    the kinematics and the cmd_vel dead-man timeout. Open loop
     (``dc_drive``) applies the ``dc.min_duty`` static-friction floor; in
     ``encoder_drive`` a PI loop on the measured wheel speeds sets the duty.
   * ``ServoFirmware``  ← servo_controller.JointGroup: time-scheduled trajectory
@@ -41,21 +43,50 @@ def _with_min_duty(duty: float, min_duty: float) -> float:
     return min_duty if duty > 0 else -min_duty
 
 
-class DriveFirmware:
-    """``dc_motors.DiffDrive.set_cmd_vel`` + ``watchdog_task``."""
+class DiffKinematics:
+    """``drive_diff.Kinematics``: the same methods, so a base of another kind
+    is added here in the same shape as on the robot."""
+
+    WHEELS = ("left", "right")
 
     def __init__(self, cfg) -> None:
         self.cfg = cfg
+
+    def _sep(self) -> float:
+        return self.cfg.get("dc.wheel_separation", 0.13)
+
+    def wheels(self, vx: float, wz: float) -> tuple[float, float]:
+        half = self._sep() / 2.0
+        return (vx - wz * half, vx + wz * half)
+
+    def body(self, speeds: tuple[float, float]) -> tuple[float, float]:
+        left, right = speeds
+        return ((left + right) / 2.0, (right - left) / self._sep())
+
+    def full_speed(self) -> float:
+        return self.cfg.get("dc.max_linear", 0.3) + self.cfg.get("dc.max_angular", 1.5) * self._sep() / 2.0
+
+    def trim(self, speeds: tuple[float, float], trim: float) -> tuple[float, float]:
+        left, right = speeds
+        return (left * (1.0 - trim), right * (1.0 + trim))
+
+
+class DriveFirmware:
+    """``dc_motors.WheelDrive.set_cmd_vel`` + ``watchdog_task``."""
+
+    def __init__(self, cfg) -> None:
+        self.cfg = cfg
+        self.kin = DiffKinematics(cfg)
         self._duty = (0.0, 0.0)
         self._last_cmd = -math.inf
-        # encoder_drive speed control (dc_motors.DiffDrive.update_speed)
+        # encoder_drive speed control (dc_motors.WheelDrive.update_speed)
         self.closed_loop = False
         self._target = (0.0, 0.0)
         self._integ = [0.0, 0.0]
         self._learned = [0.0, 0.0]
 
     def set_closed_loop(self, on: bool) -> None:
-        """``DiffDrive.set_closed_loop``: speed control on while encoders run."""
+        """``WheelDrive.set_closed_loop``: speed control on while encoders run."""
         if bool(on) != self.closed_loop:
             self.closed_loop = bool(on)
             self._target, self._integ = (0.0, 0.0), [0.0, 0.0]
@@ -66,32 +97,27 @@ class DriveFirmware:
     def full_duty_speed(self) -> float:
         """Wheel surface speed (m/s) at duty 1.0.
 
-        The firmware normalises wheel commands by ``max_linear + max_angular *
-        sep / 2`` and maps that to full duty, so this is the speed the motors
-        are assumed to reach at 100 % — the simulated motor's top speed.
+        The firmware normalises wheel commands by the kinematics' full speed
+        (``max_linear + max_angular * sep / 2``) and maps that to full duty, so
+        this is the speed the motors are assumed to reach at 100 % — the
+        simulated motor's top speed.
         """
-        max_lin = self.cfg.get("dc.max_linear", 0.3)
-        max_ang = self.cfg.get("dc.max_angular", 1.5)
-        sep = self.cfg.get("dc.wheel_separation", 0.13)
-        return max(max_lin + max_ang * sep / 2.0, 1e-6)
+        return max(self.kin.full_speed(), 1e-6)
 
     def set_cmd_vel(self, linear_x: float, angular_z: float, now: float) -> None:
-        sep = self.cfg.get("dc.wheel_separation", 0.13)
         min_duty = self.cfg.get("dc.min_duty", 0.0)
         self._last_cmd = now
-        v_l = linear_x - angular_z * sep / 2.0
-        v_r = linear_x + angular_z * sep / 2.0
+        v_l, v_r = self.kin.wheels(linear_x, angular_z)
         norm = self.full_duty_speed()
         if self._speed_control():
             self._set_target(v_l, v_r)   # dc.trim is applied to the measured speeds
             return
-        trim = self.cfg.get("dc.trim", 0.0)
-        v_l, v_r = v_l * (1.0 - trim), v_r * (1.0 + trim)
+        v_l, v_r = self.kin.trim((v_l, v_r), self.cfg.get("dc.trim", 0.0))
         self._duty = (_with_min_duty(_clamp(v_l / norm, -1.0, 1.0), min_duty),
                       _with_min_duty(_clamp(v_r / norm, -1.0, 1.0), min_duty))
 
     def _set_target(self, v_l: float, v_r: float) -> None:
-        """``DiffDrive._set_target``: new wheel speed targets (m/s)."""
+        """``WheelDrive._set_target``: new wheel speed targets (m/s)."""
         old, self._target = self._target, (v_l, v_r)
         ff = 1.0 / self.full_duty_speed()
         duty = list(self._duty)
@@ -111,7 +137,7 @@ class DriveFirmware:
         self._integ[i] = 0.0
 
     def update_speed(self, meas_l: float, meas_r: float, dt: float) -> None:
-        """``DiffDrive.update_speed``: PI step from the measured wheel speeds (m/s)."""
+        """``WheelDrive.update_speed``: PI step from the measured wheel speeds (m/s)."""
         if not self._speed_control() or dt <= 0:
             return
         kp = self.cfg.get("dc.speed_kp", 2.0)

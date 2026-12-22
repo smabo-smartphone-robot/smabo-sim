@@ -1,7 +1,7 @@
 """smabo-sim command line.
 
-    smabo-sim                         # connect to the server at ws://localhost:9090 (smabo_hub on this PC)
-    smabo-sim run --host 192.168.1.20 --config my-esp32-config.json
+    smabo-sim                         # connect to the server at ws://localhost:9090 (smabo_server on this PC)
+    smabo-sim run --host 192.168.1.20 --config my-mcu-config.json
     smabo-sim --engine mujoco --viewer   # MuJoCo physics + 3D viewer (macOS: run with mjpython)
     smabo-sim --engine mujoco --model hand   # the robot at a roadmap step (see smabo_sim/models.py)
     smabo-sim export-map smabo_sim/worlds/room.yaml -o maps/sim_room
@@ -52,31 +52,126 @@ async def _every(period, fn) -> None:
             nxt = now + period
 
 
+async def _serve(app: web.Application, port: int) -> web.AppRunner:
+    """Serve ``app`` on every address at ``port``; OSError if the port is taken."""
+    runner = web.AppRunner(app, access_log=None)
+    await runner.setup()
+    try:
+        await web.TCPSite(runner, "0.0.0.0", port).start()
+    except OSError:
+        await runner.cleanup()
+        raise
+    return runner
+
+
+async def _serve_or_exit(app: web.Application, port: int, what: str, option: str) -> web.AppRunner:
+    try:
+        return await _serve(app, port)
+    except OSError as e:
+        raise SystemExit(f"smabo-sim: can't open {what} {port}: {e} (use {option})") from e
+
+
+async def _serve_rest(cfg: Config, robot: SimRobot, http_port_given: bool) -> tuple[web.AppRunner, int]:
+    """Like the board: the REST config API alone on http.port (80), or 8080 when 80
+    cannot be opened and no port was asked for."""
+    port = int(cfg.get("http.port", 80))
+    try:
+        return await _serve(build_app(robot), port), port
+    except OSError as e:
+        if port != 80 or http_port_given:
+            raise SystemExit(f"smabo-sim: can't open the REST port {port}: {e}") from e
+        # Linux without root, or taken: the usual unprivileged stand-in
+        log.warning("port 80 unavailable (%s); REST config API on 8080 instead", e.strerror or e)
+    return await _serve_or_exit(build_app(robot), 8080, "the REST port 80 or", "--http-port"), 8080
+
+
+async def _serve_phone(cfg: Config, phone: SimPhone) -> tuple[web.AppRunner, int]:
+    """The phone's own REST /config (smabo-app serves the same on 8081)."""
+    port = int(cfg.get("phone.http_port", PHONE_PORT))
+
+    def changed(paths: set[str]) -> None:
+        if paths & {"sensors.camera.enabled", "sensors.camera.send_video"}:
+            phone.apply_camera_route()
+        phone.publish_settings()           # (cfg.update already saved it with --save)
+
+    settings = PhoneSettings(cfg, phone, port, on_change=changed, version=__version__)
+    phone.settings_json = settings.to_json
+    face_rest = FaceRest(cfg, phone.face, on_change=phone.publish_settings)
+    runner = await _serve_or_exit(build_phone_app(settings, face_rest), port, "the phone's REST port", "--phone-port")
+    return runner, port
+
+
+def _status_line(robot: SimRobot, phone: SimPhone | None, connected: bool) -> str:
+    """One line on the console every 2 s: the link, the pose, the duty, the phone."""
+    p = robot.engine.pose()
+    left, right = robot.drive.duty(robot.clock())
+    face = ""
+    if phone is not None:
+        fs = phone.face.state
+        face = (f" | face {phone.face.expression.name} gaze {fs.gaze[0]:+.2f},{fs.gaze[1]:+.2f}"
+                f"{' (look_at)' if phone.face.following else ''}"
+                f"{' says: ' + fs.bubble if fs.bubble else ''}")
+        if phone.speaker.speaking:
+            face += " (speaking)"
+        if phone.camera is not None:
+            face += f" | camera {phone.camera.state} ({phone.camera.frames_sent} frames)"
+        if phone.previews is not None and phone.previews.count:
+            face += f" | {phone.previews.count} smabo-web preview(s)"
+    return ("%s | pose x=%+.2f y=%+.2f yaw=%+4.0f° | duty L=%+.2f R=%+.2f%s%s" % (
+        "connected" if connected else "waiting for the server",
+        p.x, p.y, math.degrees(p.yaw), left, right,
+        " | BLOCKED by wall" if getattr(robot.engine, "blocked", False) else "", face))
+
+
+def _rate(cfg: Config, key: str, default: float) -> float:
+    """The period (s) for a rate setting (Hz)."""
+    return 1.0 / max(cfg.get(key, default), 1e-3)
+
+
+def _jobs(cfg: Config, robot: SimRobot, link: ServerLink,
+          phone: SimPhone | None, phone_link: ServerLink | None) -> list:
+    """The loops that run for as long as the simulator does."""
+    def physics_step(dt: float) -> None:
+        robot.physics_step(dt)
+        if phone is not None:
+            phone.tick_imu(dt)        # IMU samples follow the physics (see SimPhone.tick_imu)
+
+    jobs = [
+        link.run(),
+        _every(1.0 / cfg.get("sim.physics_rate", 100.0), physics_step),
+        _every(_rate(cfg, "encoder.publish_rate", 20.0), lambda _dt: robot.publish_wheel_vel()),
+        _every(_rate(cfg, "servos.joint_states_rate", 20.0), lambda _dt: robot.publish_joint_states()),
+        _every(_rate(cfg, "sim.lidar_rate", 10.0), lambda _dt: robot.publish_scan()),
+        _every(0.1, lambda _dt: robot.publish_ranges()),
+        _every(2.0, lambda _dt: log.info("%s", _status_line(robot, phone, link.connected))),
+    ]
+    if phone is not None and phone_link is not None:
+        jobs += [
+            phone_link.run(),
+            _every(_rate(cfg, "phone.screen.fps", 30.0), phone.update_screen),
+            _every(_rate(cfg, "phone.gps.rate", 1.0), phone.publish_gps),
+        ]
+    return jobs
+
+
 async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: bool = False) -> None:
     engine = create_engine(cfg.get("sim.engine", "kinematic"), world, cfg)
     view = _open_viewer(engine) if viewer else None
     link: ServerLink | None = None
 
-    def send(text: str) -> None:
-        if link is not None:
-            link.send(text)
-
-    robot = SimRobot(cfg, engine, send)
-
     def url() -> str:
         return f"ws://{cfg.get('server.host')}:{cfg.get('server.port')}"
 
+    robot = SimRobot(cfg, engine, lambda text: link.send(text) if link else None)
     link = ServerLink(url, robot.on_message, robot.on_server_connect)
 
     # the phone (smabo-app's part) is a separate client of the server, as smabo-app
-    # is a client of the server inside it (here the server is smabo_hub on a PC)
+    # is a client of the server inside it (here the server is smabo_server on a PC)
     phone: SimPhone | None = None
     phone_link: ServerLink | None = None
     if cfg.get("phone.enabled", True):
         phone = SimPhone(cfg, engine, lambda text: phone_link.send(text) if phone_link else None)
-        phone_link = ServerLink(
-            lambda: f"ws://{cfg.get('server.host')}:{cfg.get('server.port')}",
-            phone.on_message, phone.on_server_connect)
+        phone_link = ServerLink(url, phone.on_message, phone.on_server_connect)
 
     def switch_model(name: str) -> RobotModel:
         """Rebuild the robot as another roadmap model (from /view or POST /view/model)."""
@@ -101,59 +196,21 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
 
     robot.on_server_settings_changed = restart_links
 
-    # Like the board: the REST config API alone on http.port (80). The simulator's
-    # own pages (/view, /phone) get a port of their own.
-    rest = web.AppRunner(build_app(robot), access_log=None)
-    await rest.setup()
-    port = int(cfg.get("http.port", 80))
-    try:
-        await web.TCPSite(rest, "0.0.0.0", port).start()
-    except OSError as e:
-        if port != 80 or http_port_given:
-            raise SystemExit(f"smabo-sim: can't open the REST port {port}: {e}")
-        # Linux without root, or taken: the usual unprivileged stand-in
-        log.warning("port 80 unavailable (%s); REST config API on 8080 instead", e.strerror or e)
-        port = 8080
-        try:
-            await web.TCPSite(rest, "0.0.0.0", port).start()
-        except OSError as e2:
-            raise SystemExit(f"smabo-sim: can't open the REST port 80 or 8080: {e2} (use --http-port)")
+    rest, port = await _serve_rest(cfg, robot, http_port_given)
     robot.http_port = port
     robot.say_hello()
-
-    # The phone's own REST /config (smabo-app serves the same on 8081)
     phone_rest: web.AppRunner | None = None
     if phone is not None:
-        phone_port = int(cfg.get("phone.http_port", PHONE_PORT))
-
-        def phone_changed(paths: set[str]) -> None:
-            if paths & {"sensors.camera.enabled", "sensors.camera.send_video"}:
-                phone.apply_camera_route()
-            phone.publish_settings()           # (cfg.update already saved it with --save)
-
-        settings = PhoneSettings(cfg, phone, phone_port, on_change=phone_changed, version=__version__)
-        phone.settings_json = settings.to_json
-        face_rest = FaceRest(cfg, phone.face, on_change=phone.publish_settings)
-        phone_rest = web.AppRunner(build_phone_app(settings, face_rest), access_log=None)
-        await phone_rest.setup()
-        try:
-            await web.TCPSite(phone_rest, "0.0.0.0", phone_port).start()
-        except OSError as e:
-            raise SystemExit(f"smabo-sim: can't open the phone's REST port {phone_port}: {e} (use --phone-port)")
+        phone_rest, phone_port = await _serve_phone(cfg, phone)
         phone.http_port = phone_port
         phone.say_hello()
-
+    # the simulator's own pages (/view, /phone) get a port of their own
     view_port = int(cfg.get("sim.view_port", 8090))
-    sim_pages = web.AppRunner(build_sim_app(robot, phone, switch_model), access_log=None)
-    await sim_pages.setup()
-    try:
-        await web.TCPSite(sim_pages, "0.0.0.0", view_port).start()
-    except OSError as e:
-        raise SystemExit(f"smabo-sim: can't open the view port {view_port}: {e} (use --view-port)")
+    sim_pages = await _serve_or_exit(build_sim_app(robot, phone, switch_model), view_port, "the view port", "--view-port")
 
     log.info("world '%s' (%d segments), engine '%s', model '%s'", world.name, len(world.segments),
              cfg.get("sim.engine"), get_model(cfg.get("sim.model")).name)
-    log.info("REST config API (as on the ESP32) on http://localhost:%d", port)
+    log.info("REST config API (as on smabo-mcu) on http://localhost:%d", port)
     log.info("server: %s", url())
     if hasattr(robot.engine, "render_view"):
         log.info("3D view in the browser: http://localhost:%d/view", view_port)
@@ -161,46 +218,7 @@ async def run(cfg: Config, world: World, viewer: bool = False, http_port_given: 
         log.info("phone (smabo-app part): screen + camera on http://localhost:%d/phone", view_port)
         log.info("phone settings REST API (as smabo-app) on http://localhost:%d/config", phone_port)
 
-    def status(_dt: float) -> None:
-        p = robot.engine.pose()
-        l, r = robot.drive.duty(robot.clock())
-        face = ""
-        if phone is not None:
-            fs = phone.face.state
-            face = (f" | face {phone.face.expression.name} gaze {fs.gaze[0]:+.2f},{fs.gaze[1]:+.2f}"
-                    f"{' (look_at)' if phone.face.following else ''}"
-                    f"{' says: ' + fs.bubble if fs.bubble else ''}")
-            if phone.speaker.speaking:
-                face += " (speaking)"
-            if phone.camera is not None:
-                face += f" | camera {phone.camera.state} ({phone.camera.frames_sent} frames)"
-            if phone.previews is not None and phone.previews.count:
-                face += f" | {phone.previews.count} smabo-web preview(s)"
-        log.info("%s | pose x=%+.2f y=%+.2f yaw=%+4.0f° | duty L=%+.2f R=%+.2f%s%s",
-                 "connected" if link.connected else "waiting for the server",
-                 p.x, p.y, math.degrees(p.yaw), l, r,
-                 " | BLOCKED by wall" if getattr(robot.engine, "blocked", False) else "", face)
-
-    def physics_step(dt: float) -> None:
-        robot.physics_step(dt)
-        if phone is not None:
-            phone.tick_imu(dt)        # IMU samples follow the physics (see SimPhone.tick_imu)
-
-    jobs = [
-        link.run(),
-        _every(1.0 / cfg.get("sim.physics_rate", 100.0), physics_step),
-        _every(1.0 / max(cfg.get("encoder.publish_rate", 20.0), 1e-3), lambda _dt: robot.publish_wheel_vel()),
-        _every(1.0 / max(cfg.get("servos.joint_states_rate", 20.0), 1e-3), lambda _dt: robot.publish_joint_states()),
-        _every(1.0 / max(cfg.get("sim.lidar_rate", 10.0), 1e-3), lambda _dt: robot.publish_scan()),
-        _every(0.1, lambda _dt: robot.publish_ranges()),
-        _every(2.0, status),
-    ]
-    if phone is not None:
-        jobs += [
-            phone_link.run(),
-            _every(1.0 / max(cfg.get("phone.screen.fps", 30.0), 1e-3), phone.update_screen),
-            _every(1.0 / max(cfg.get("phone.gps.rate", 1.0), 1e-3), phone.publish_gps),
-        ]
+    jobs = _jobs(cfg, robot, link, phone, phone_link)
     if view is not None:
         jobs.append(_run_viewer(view, engine))
     tasks = [asyncio.ensure_future(j) for j in jobs]
@@ -280,16 +298,16 @@ def main(argv: list[str] | None = None) -> int:
     if not argv or argv[0].startswith("-"):
         argv.insert(0, "run")
 
-    ap = argparse.ArgumentParser(prog="smabo-sim", description="Simulated smabo-esp32.")
+    ap = argparse.ArgumentParser(prog="smabo-sim", description="Simulated smabo-mcu.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     r = sub.add_parser("run", help="run the simulated robot (default)")
-    r.add_argument("--config", help="ESP32-format config.json merged over the defaults")
+    r.add_argument("--config", help="smabo-mcu-format config.json merged over the defaults")
     r.add_argument("--save", action="store_true", help="write REST config changes back to --config")
     r.add_argument("--world", help="world YAML (default: bundled room)")
-    r.add_argument("--host", help="server host: smabo-app, or smabo_hub on a PC (default: localhost)")
+    r.add_argument("--host", help="server host: smabo-app, or smabo_server on a PC (default: localhost)")
     r.add_argument("--port", type=int, help="server port (default: 9090)")
-    r.add_argument("--http-port", type=int, help="REST config API port (default: 80 like the ESP32; 8080 if 80 can't be opened)")
+    r.add_argument("--http-port", type=int, help="REST config API port (default: 80 like smabo-mcu; 8080 if 80 can't be opened)")
     r.add_argument("--phone-port", type=int, help="the phone's settings REST API, as smabo-app (default: 8081)")
     r.add_argument("--view-port", type=int, help="simulator-only pages: /view, /phone (default: 8090)")
     r.add_argument("--engine", help="simulation engine: kinematic (default) or mujoco")

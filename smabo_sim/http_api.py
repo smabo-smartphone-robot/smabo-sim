@@ -1,8 +1,8 @@
 """The simulator's two HTTP servers.
 
 ``build_app`` — the REST config API, the same endpoints and CORS as
-``smabo-esp32/http_server.py`` and nothing else, on ``http.port`` (80 like the
-ESP32; 8080 where 80 can't be opened):
+``smabo-mcu/http_server.py`` and nothing else, on ``http.port`` (80 like the
+smabo-mcu; 8080 where 80 can't be opened):
 
     GET  /config           → full live config (JSON, wifi.password shown as "****")
     POST /config  {patch}  → deep-merge a config patch
@@ -41,6 +41,7 @@ import asyncio
 import io
 import json
 import time
+from typing import Any
 
 from aiohttp import web
 
@@ -95,7 +96,7 @@ document.getElementById('mic').onclick=()=>speech({listen:true},'Listening… (s
 
 
 def _with_cors() -> web.Application:
-    """An app answering like the ESP32 does: CORS on everything, JSON errors."""
+    """An app answering like smabo-mcu does: CORS on everything, JSON errors."""
     @web.middleware
     async def cors(request: web.Request, handler):
         if not origin_allowed(request.headers.get("Host"), request.headers.get("Origin")):
@@ -109,7 +110,7 @@ def _with_cors() -> web.Application:
         except web.HTTPNotFound:
             resp = web.json_response({"error": "not found"}, status=404)
         except web.HTTPMethodNotAllowed:
-            resp = web.json_response({"error": "not found"}, status=404)   # ESP32 answers 404 too
+            resp = web.json_response({"error": "not found"}, status=404)   # smabo-mcu answers 404 too
         if not resp.prepared:  # streams set their headers themselves
             resp.headers.update(_cors(request))
         return resp
@@ -117,28 +118,30 @@ def _with_cors() -> web.Application:
     return web.Application(middlewares=[cors])
 
 
-def build_app(robot: SimRobot) -> web.Application:
-    """The REST config API: exactly the ESP32's endpoints."""
-    async def _body(request: web.Request) -> dict:
-        try:
-            data = await request.json()
-        except (json.JSONDecodeError, ValueError):
-            raise _bad_json()
-        if not isinstance(data, dict):
-            raise _bad_json()
-        return data
+async def _json_object(request: web.Request) -> dict:
+    """The request's body, which must be a JSON object (400 otherwise)."""
+    try:
+        data = await request.json()
+    except (json.JSONDecodeError, ValueError):
+        raise _bad_json() from None
+    if not isinstance(data, dict):
+        raise _bad_json()
+    return data
 
+
+def build_app(robot: SimRobot) -> web.Application:
+    """The REST config API: exactly smabo-mcu's endpoints."""
     async def get_config(_request: web.Request) -> web.Response:
         return web.json_response(robot.config_json())
 
     async def post_config(request: web.Request) -> web.Response:
-        patch = await _body(request)
+        patch = await _json_object(request)
         if patch:
             robot.set_config(patch)
         return web.json_response({"ok": True})
 
     async def post_mode(request: web.Request) -> web.Response:
-        robot.set_mode(await _body(request))
+        robot.set_mode(await _json_object(request))
         return web.json_response({"ok": True})
 
     async def get_status(_request: web.Request) -> web.Response:
@@ -156,27 +159,18 @@ def build_phone_app(settings, face=None) -> web.Application:
     """The phone's REST config API (smabo-app serves the same on port 8081):
     ``GET /config`` the settings tree, ``POST /config`` a partial patch, and
     with ``face`` (phone/expressions.py FaceRest) the ``/face/...`` expressions."""
-    async def _body(request: web.Request) -> dict:
-        try:
-            data = await request.json()
-        except (json.JSONDecodeError, ValueError):
-            raise _bad_json()
-        if not isinstance(data, dict):
-            raise _bad_json()
-        return data
-
     async def get_config(_request: web.Request) -> web.Response:
         return web.json_response(settings.to_json())
 
     async def post_config(request: web.Request) -> web.Response:
-        patch = await _body(request)
+        patch = await _json_object(request)
         return web.json_response({"ok": True, "ignored": settings.apply(patch) if patch else []})
 
     def _id(request: web.Request) -> int:
         try:
             return int(request.match_info["id"])
         except ValueError:
-            raise web.HTTPNotFound()
+            raise web.HTTPNotFound() from None
 
     def _missing() -> web.Response:
         return web.json_response({"error": "no such expression"}, status=404)
@@ -188,11 +182,11 @@ def build_phone_app(settings, face=None) -> web.Application:
         return web.json_response(face.list())
 
     async def face_patch(request: web.Request) -> web.Response:
-        ignored = face.patch(_id(request), await _body(request))
+        ignored = face.patch(_id(request), await _json_object(request))
         return _missing() if ignored is None else web.json_response({"ok": True, "ignored": ignored})
 
     async def face_add(request: web.Request) -> web.Response:
-        body = await _body(request)
+        body = await _json_object(request)
         copy_of = body.pop("copy_of", None)
         new_id = face.add(int(copy_of) if isinstance(copy_of, (int, float)) and not isinstance(copy_of, bool)
                           else None, body)
@@ -251,7 +245,7 @@ def _encode(img, fmt: str) -> bytes:
 def _add_phone_routes(app: web.Application, phone) -> None:
     # phone.engine each time: it is replaced when the model changes
     fps = max(float(phone.cfg.get("phone.camera.fps", 10.0)), 0.5)
-    cache = {"t": -1.0, "jpg": b""}
+    cache: dict[str, Any] = {"t": -1.0, "jpg": b""}
 
     def camera_jpeg() -> bytes:
         # one render per frame period, shared by every viewer

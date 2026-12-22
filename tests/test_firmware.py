@@ -86,7 +86,7 @@ def test_unknown_joints_are_ignored():
 
 
 # --------------------------------------------------------------------------- #
-# encoder_drive wheel speed control (dc_motors.DiffDrive.update_speed)
+# encoder_drive wheel speed control (dc_motors.WheelDrive.update_speed)
 # --------------------------------------------------------------------------- #
 
 def closed_loop(**dc):

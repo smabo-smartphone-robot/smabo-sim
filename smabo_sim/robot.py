@@ -1,8 +1,8 @@
-"""Simulated robot: the ESP32 ``Robot`` orchestrator on top of an engine.
+"""Simulated robot: smabo-mcu ``Robot`` orchestrator on top of an engine.
 
-Mirrors ``smabo-esp32/robot.py``:
+Mirrors ``smabo-mcu/robot.py``:
 
-  * the same connection to the server (smabo-app, or smabo_hub on a PC), with
+  * the same connection to the server (smabo-app, or smabo_server on a PC), with
     the same advertise / subscribe sets, and saying who and what it is
     (``/hello``, ``/joint_info`` …, ``/config``) on every connect,
   * the same inbound topics (``/cmd_vel``, ``/joint_trajectory``, ``/ping``),
@@ -12,7 +12,7 @@ Mirrors ``smabo-esp32/robot.py``:
   * the same REST semantics (``config_json`` / ``set_config`` / ``set_mode``).
 
 One deliberate difference: header stamps use the host's wall clock, which on
-a simulator host is also ROS time. (The ESP32 stamps with ``ticks_ms``, i.e.
+a simulator host is also ROS time. (smabo-mcu stamps with ``ticks_ms``, i.e.
 milliseconds since boot.)
 """
 
@@ -32,7 +32,7 @@ from .config import Config
 from .engines import Engine
 from .firmware import DriveFirmware, ServoFirmware, trimmed
 from .models import RobotModel
-from .protocol import ESP32_ADVERTISE, ESP32_SUBSCRIBE, hello_msg, server_info_warning
+from .protocol import MCU_ADVERTISE, MCU_SUBSCRIBE, hello_msg, server_info_warning
 from .random_motion import RandomMotion
 from .robot_info import robot_info
 
@@ -46,11 +46,11 @@ def ros_stamp(t: float) -> dict:
 
 
 
-# simulator-only keys: not on the ESP32's REST /config nor on the topic
+# simulator-only keys: not on smabo-mcu's REST /config nor on the topic
 SIM_ONLY_KEYS = ("phone", "sim", "view")
 
 
-SIM_ESP32_CLIENT = "smabo-esp32"
+SIM_MCU_CLIENT = "smabo-mcu"
 WIFI_PASSWORD_MASK = "****"   # GET /config never returns the Wi-Fi password
 
 class SimRobot:
@@ -105,9 +105,9 @@ class SimRobot:
     # connection lifecycle
     # ------------------------------------------------------------------ #
     def on_server_connect(self) -> None:
-        for topic, typ in ESP32_ADVERTISE:
+        for topic, typ in MCU_ADVERTISE:
             self._frame({"op": "advertise", "topic": topic, "type": typ})
-        for topic, typ in ESP32_SUBSCRIBE:
+        for topic, typ in MCU_SUBSCRIBE:
             self._frame({"op": "subscribe", "topic": topic, "type": typ})
         self.say_hello()
         self.sync_config_to_server()
@@ -115,7 +115,7 @@ class SimRobot:
     def say_hello(self) -> None:
         """Who we are, and where the REST config API is (again when its port changed)."""
         port = self.http_port or int(self.cfg.get("http.port", 80))
-        self.publish("/hello", hello_msg(SIM_ESP32_CLIENT, __version__, port))
+        self.publish("/hello", hello_msg(SIM_MCU_CLIENT, __version__, port))
 
     def sync_config_to_server(self) -> None:
         """Say what the robot is (robot_info.py, the board's), and publish the
@@ -150,7 +150,7 @@ class SimRobot:
         elif topic == "/ping":
             self.publish("/pong", {"data": (msg or {}).get("data", "")})
         elif topic == "/server/info":
-            warning = server_info_warning(msg, SIM_ESP32_CLIENT)
+            warning = server_info_warning(msg, SIM_MCU_CLIENT)
             if warning and warning != self._protocol_warning:
                 log.warning(warning)
                 self.notice(warning)
@@ -221,7 +221,7 @@ class SimRobot:
         })
 
     def _sensors(self) -> dict[str, dict]:
-        """The distance sensors that are turned on (smabo-esp32/sensors.py)."""
+        """The distance sensors that are turned on (smabo-mcu/sensors.py)."""
         return {n: s for n, s in (self.cfg.get("sensors") or {}).items()
                 if isinstance(s, dict) and s.get("driver") and s.get("enabled", True)}
 
@@ -244,10 +244,10 @@ class SimRobot:
             })
 
     # ------------------------------------------------------------------ #
-    # REST API (same contract as smabo-esp32/http_server.py → Robot)
+    # REST API (same contract as smabo-mcu/http_server.py → Robot)
     # ------------------------------------------------------------------ #
     def config_json(self) -> dict:
-        """What the ESP32's REST /config holds: no simulator or phone keys
+        """What smabo-mcu's REST /config holds: no simulator or phone keys
         (the phone's settings are on its own REST /config, phone/settings.py)."""
         data = {k: v for k, v in self.cfg.data.items() if k not in SIM_ONLY_KEYS}
         wifi = data.get("wifi")
@@ -273,7 +273,7 @@ class SimRobot:
                 del patch["wifi"]
         sim_only = [k for k in SIM_ONLY_KEYS if patch.pop(k, None) is not None]
         if sim_only:
-            self.notice("smabo-sim: not ESP32 settings, ignored: " + ", ".join(sim_only)
+            self.notice("smabo-sim: not smabo-mcu settings, ignored: " + ", ".join(sim_only)
                         + " (phone settings: the phone's REST /config)")
         if "servos" in patch:
             # keep servos where they are when their spec changes (firmware persists last_angle)

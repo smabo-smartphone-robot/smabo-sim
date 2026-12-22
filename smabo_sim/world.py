@@ -237,9 +237,10 @@ def _target(t: dict, i: int, start: Pose2D, base_dir: str) -> dict:
            "size": float(t.get("size", 0.12))}
     if t.get("image"):
         path = str(t["image"])
-        out.update(kind="image", image=path if os.path.isabs(path) else os.path.join(base_dir, path))
-        if not os.path.exists(out["image"]):
-            raise ValueError(f"vision target {name!r}: image not found: {out['image']}")
+        image = path if os.path.isabs(path) else os.path.join(base_dir, path)
+        out.update(kind="image", image=image)
+        if not os.path.exists(image):
+            raise ValueError(f"vision target {name!r}: image not found: {image}")
     else:
         c = t.get("color", "red")
         rgb = COLORS.get(c) if isinstance(c, str) else tuple(int(v) for v in c)

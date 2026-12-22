@@ -1,7 +1,7 @@
 """Engine interface: the simulated hardware under the firmware layer.
 
 The firmware layer (``smabo_sim.firmware``) decides *what* the robot is told to
-do — wheel speed targets and servo angles — exactly as the ESP32 does. An
+do — wheel speed targets and servo angles — exactly as smabo-mcu does. An
 engine decides *what physically happens*: how the wheels actually move, what
 the encoders count, what the lidar sees. Swap the engine to trade speed for
 fidelity without touching the protocol or firmware code.
@@ -50,7 +50,7 @@ class Engine(ABC):
     def read_wheel_distance(self) -> tuple[float, float]:
         """Encoder distance (m) travelled by each wheel since the last call."""
 
-    def close(self) -> None:
+    def close(self) -> None:  # noqa: B027 - optional: most engines hold nothing to release
         """Release resources (renderers) before the engine is replaced."""
 
     # vision targets (World.targets). Only engines with a camera show them;
