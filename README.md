@@ -8,11 +8,11 @@
 </p>
 
 > **smabo（スマボ）** は、手のひらサイズのスマホロボット（スマートフォンロボット）です。手持ちのスマホが顔とセンサーになり、工具なしでブロックのように組み立てられます。
-> このリポジトリは smabo のシミュレータ（ESP32 の代わりに動く）です。使い方は [公式サイト](https://smabo-smartphone-robot.github.io/)、ほかのリポジトリは [smabo-smartphone-robot](https://github.com/smabo-smartphone-robot) を見てください。
+> このリポジトリは smabo のシミュレータ（マイコンの代わりに動く）です。使い方は [公式サイト](https://smabo-smartphone-robot.github.io/)、ほかのリポジトリは [smabo-smartphone-robot](https://github.com/smabo-smartphone-robot) を見てください。
 >
-> *smabo is a palm-sized smartphone robot: your phone becomes its face and sensors, and it snaps together without tools. This repository is the simulator that stands in for the ESP32. Guides: [smabo-smartphone-robot.github.io](https://smabo-smartphone-robot.github.io/)*
+> *smabo is a palm-sized smartphone robot: your phone becomes its face and sensors, and it snaps together without tools. This repository is the simulator that stands in for smabo-mcu. Guides: [smabo-smartphone-robot.github.io](https://smabo-smartphone-robot.github.io/)*
 
-smabo-esp32 をそのまま置き換えるシミュレータです。ESP32 と**同じプロトコルで、同じ相手**とやり取りするので、サーバー（smabo-app）と smabo-web は何も変えずに使えます。
+smabo-mcu をそのまま置き換えるシミュレータです。マイコンと**同じプロトコルで、同じ相手**とやり取りするので、サーバー（smabo-app）と smabo-web は何も変えずに使えます。
 
 ## 動いている様子
 
@@ -34,14 +34,14 @@ MuJoCo エンジンの `/view`・`/phone` を録画したものです（LiDAR �
 flowchart LR
   web["🖥️ smabo-web"]
   subgraph sim["smabo-sim（PC）"]
-    fw["ESP32 の代わり<br/>REST :80"]
+    fw["マイコンの代わり<br/>REST :80"]
     ph["スマホの代わり（顔・IMU・GPS・カメラ）<br/>REST :8081"]
     view["シミュレータの画面 :8090<br/>/view・/phone"]
   end
-  hub["サーバー :9090<br/>smabo-app、または PC で動かす smabo_hub"]
-  fw <-->|"WebSocket<br/>↑ /wheel_vels・joint_states・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| hub
-  ph <-->|"WebSocket<br/>↑ /imu/data・gps/fix …<br/>↓ /robot_face/expression・/robot_face/look_at・/speech/say"| hub
-  web <-->|WebSocket| hub
+  server["サーバー :9090<br/>smabo-app、または PC で動かす smabo_server"]
+  fw <-->|"WebSocket<br/>↑ /wheel_vels・joint_states・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| server
+  ph <-->|"WebSocket<br/>↑ /imu/data・gps/fix …<br/>↓ /robot_face/expression・/robot_face/look_at・/speech/say"| server
+  web <-->|WebSocket| server
   web -->|"REST /config /mode"| fw
   classDef here fill:#fde7c8,stroke:#d9822b,stroke-width:3px,color:#222
   class sim here
@@ -51,11 +51,11 @@ Ubuntu・Windows・macOS で動きます（Python 3.10 以上）。ROS は不要
 
 ## 使い方
 
-まず、つなぐ先のサーバーを PC で動かします。サーバーは smabo-app の中にあるもの（`packages/smabo_hub`）と同じで、smabo-web も配ります。
+まず、つなぐ先のサーバーを PC で動かします。サーバーは smabo-app の中にあるもの（`packages/smabo_server`）と同じで、smabo-web も配ります。
 
 ```bash
-cd ../smabo-app/packages/smabo_hub
-dart run smabo_hub --port 9090 --web ../../assets/web/smabo-web.zip
+cd ../smabo-app/packages/smabo_server
+dart run smabo_server --port 9090 --web ../../assets/web/smabo-web.zip
 ```
 
 次に、シミュレータを起動します。
@@ -66,14 +66,14 @@ python3 -m venv .venv
 .venv/bin/smabo-sim                        # ws://localhost:9090 のサーバーへ接続
 ```
 
-ブラウザで `http://localhost:9090/` を開くと smabo-web が出ます。ESP32 の設定（REST）の番号は、シミュレータがつないだときに知らせるので、入力は要りません。
+ブラウザで `http://localhost:9090/` を開くと smabo-web が出ます。マイコンの設定（REST）の番号は、シミュレータがつないだときに知らせるので、入力は要りません。
 
-- スマホの部分も本物の smabo-app で試すときは、smabo_hub の代わりに smabo-app のサーバーにつなぎます（iOS シミュレータでも可）。`--no-phone` を付け、スマホの場所を `--host` / `--port` で指定します。
-- ナビゲーションや動作計画を試すときは、smabo-ros をサーバーにつなぎます（`hub_url:=ws://localhost:9090`、Docker では `ws://host.docker.internal:9090`）。シミュレータのワールドと同じ地図を渡すと、すぐにナビゲーションできます。smabo-ros は、台車と LD19 があるロボットの構成 `SMABO_ROBOT=mobile`（`mount: dg01d_e`）で起動します。
+- スマホの部分も本物の smabo-app で試すときは、smabo_server の代わりに smabo-app のサーバーにつなぎます（iOS シミュレータでも可）。`--no-phone` を付け、スマホの場所を `--host` / `--port` で指定します。
+- ナビゲーションや動作計画を試すときは、smabo-ros をサーバーにつなぎます（`server_url:=ws://localhost:9090`、Docker では `ws://host.docker.internal:9090`）。シミュレータのワールドと同じ地図を渡すと、すぐにナビゲーションできます。smabo-ros は、台車と LD19 があるロボットの構成 `SMABO_ROBOT=mobile`（`mount: dg01d_e`）で起動します。
 
 ```bash
 cd ../smabo-ros
-SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090 \
+SMABO_ROBOT=mobile SMABO_SERVER_URL=ws://host.docker.internal:9090 \
   SMABO_MAP=/opt/smabo_ws/src/smabo-ros/smabo_navigation/maps/sim_room.yaml docker compose up
 ```
 
@@ -83,7 +83,7 @@ SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090 \
 
 | ポート | 中身 | 実機 |
 |---|---|---|
-| 80（`--http-port`） | REST の設定 API（`GET/POST /config`・`POST /mode`・`GET /status`）だけ | ESP32 と同じ |
+| 80（`--http-port`） | REST の設定 API（`GET/POST /config`・`POST /mode`・`GET /status`）だけ | マイコンと同じ |
 | 8081（`--phone-port`） | スマホの設定 REST API（`GET/POST /config`） | smabo-app と同じ |
 | 8090（`--view-port`） | シミュレータだけの画面：3D 表示 `/view`、スマホの画面とカメラ `/phone` | なし |
 
@@ -101,7 +101,7 @@ SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090 \
 - 車輪は DC モーターの特性（止まっているときに最大トルク、全開で最高速度）で回り、床との摩擦で進みます。壁を押すと空転して、エンコーダーが数え続けます。
 - キャスターは摩擦のない球、アームは SG90 のトルク上限つきの位置制御サーボです。アームは棚や床に当たると止まります。
 - LiDAR は laser の位置から 360 本の光線を障害物に飛ばします。ビューアーでは、当たった点を赤い点で表示します。
-- ESP32 の設定の `sensors`（自分で足した距離センサー）も、位置・向き・`max_range`・`fov_deg` のとおりに測って `/range` で送ります。ドライバーのファイルは要りません（`driver` は空でない名前なら何でもよい）。高さは `z`（m、既定 0.05）で変えられます。
+- マイコンの設定の `sensors`（自分で足した距離センサー）も、位置・向き・`max_range`・`fov_deg` のとおりに測って `/range` で送ります。ドライバーのファイルは要りません（`driver` は空でない名前なら何でもよい）。高さは `z`（m、既定 0.05）で変えられます。
 - ビューアーを閉じるとシミュレータも終了します。
 
 ### ブラウザで見る（ウィンドウなし）
@@ -129,10 +129,10 @@ SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090 \
 
 ![8 つのモデル](docs/images/models.jpg)
 
-| モデル | ロードマップ | 構成 | ESP32 のモード |
+| モデル | ロードマップ | 構成 | マイコンのモード |
 |---|---|---|---|
 | `phone` | （ベースの前） | スマホだけ（小さなスタンドに立てる） | なし |
-| `base` | app・web・顔・スマホセンサ・音声処理・画像処理・ベースパーツ・esp32 | ベース＋スマホ（床に置く） | なし |
+| `base` | app・web・顔・スマホセンサ・音声処理・画像処理・ベースパーツ・mcu | ベース＋スマホ（床に置く） | なし |
 | `hand` | ハンド | ベース＋両手（`left_hand` / `right_hand`）＋ブレッドボード | servos |
 | `neck` | 首振り | 首振り台（`head_pan`、MG996R）の上にベース＋ブレッドボード | servos |
 | `mobile` | 移動ロボット | TT モーター台車＋ブレッドボード、エンコーダなし | dc_drive |
@@ -141,7 +141,7 @@ SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090 \
 | `nav`（既定） | ナビゲーション・smabo-ros | 台車＋エンコーダ＋LiDAR | encoder_drive, lidar |
 
 - 構成は smabo_description の xacro 引数（`arm` / `hand` / `breadboard` / `mount`）と同じ組み合わせで、関節名と軸も同じです。
-- モデルを選ぶと、`sim.model` と ESP32 の `modes` をその構成に合わせ、その構成にあるサーボだけを有効にします（実機でその段階に設定する内容と同じ）。サーバーには新しい config を送り、smabo-web には通知が出ます。
+- モデルを選ぶと、`sim.model` とマイコンの `modes` をその構成に合わせ、その構成にあるサーボだけを有効にします（実機でその段階に設定する内容と同じ）。サーバーには新しい config を送り、smabo-web には通知が出ます。
 - 台車のないモデルは床（首振りは台）に固定で、走行の指令では動きません。LiDAR のないモデルは `/scan` を出しません。
 - 切り替えるとロボットはスタート位置に戻ります。サーバーのオドメトリは続きから数えるので、ずれが気になるときはサーバーを起動し直してください。
 - `--viewer` を開いているときは切り替えられません（`--model` で起動し直すか、ブラウザの `/view` を使ってください）。
@@ -168,7 +168,7 @@ MuJoCo のワールドには、画像処理の 4 つのモード（aruco / qr / 
 
 ### スマホ（smabo-app の部分）
 
-smabo-sim は ESP32 だけでなく、前面ホルダーに挿したスマホ（smabo-app）も再現します。smabo-app が自分の中のサーバーにクライアントとしてつながるのと同じく、PC のサーバー（smabo_hub）に別のクライアントとしてつながります。
+smabo-sim はマイコンだけでなく、前面ホルダーに挿したスマホ（smabo-app）も再現します。smabo-app が自分の中のサーバーにクライアントとしてつながるのと同じく、PC のサーバー（smabo_server）に別のクライアントとしてつながります。
 
 | smabo-app | smabo-sim |
 |---|---|
@@ -194,11 +194,11 @@ smabo-sim は ESP32 だけでなく、前面ホルダーに挿したスマホ（
 
 | オプション | 内容 |
 |---|---|
-| `--host` / `--port` | サーバー（smabo-app、または PC の smabo_hub）の場所（既定 `localhost:9090`） |
-| `--config my.json` | ESP32 の `config.json` と同じ形式の設定を重ねる。実機の寸法やサーボ設定をそのまま使える |
-| `--save` | REST で変えた設定を `--config` のファイルに書き戻す（ESP32 のフラッシュ保存と同じ） |
+| `--host` / `--port` | サーバー（smabo-app、または PC の smabo_server）の場所（既定 `localhost:9090`） |
+| `--config my.json` | マイコンの `config.json` と同じ形式の設定を重ねる。実機の寸法やサーボ設定をそのまま使える |
+| `--save` | REST で変えた設定を `--config` のファイルに書き戻す（マイコンのフラッシュ保存と同じ） |
 | `--world w.yaml` | ワールド（既定は同梱の `smabo_sim/worlds/room.yaml`） |
-| `--http-port` | REST API のポート（既定 80、ESP32 と同じ。開けないときは 8080） |
+| `--http-port` | REST API のポート（既定 80、マイコンと同じ。開けないときは 8080） |
 | `--view-port` | シミュレータだけの画面（`/view`・`/phone`）のポート（既定 8090） |
 | `--engine` | `kinematic`（既定）または `mujoco` |
 | `--model` | ロボットの構成（ロードマップの段階、既定 `nav`）。上の「ロードマップごとのモデル」を参照 |
@@ -211,9 +211,9 @@ smabo-sim は ESP32 だけでなく、前面ホルダーに挿したスマホ（
 
 | 層 | ファイル | 役割 |
 |---|---|---|
-| ファームウェア | `firmware.py`, `robot.py`, `robot_info.py`, `http_api.py`, `link.py` | ESP32 の処理を移植したもの。cmd_vel から左右の duty への変換（`dc_drive` の開ループは `dc.min_duty` の床上げ、`encoder_drive` はエンコーダで測った車輪速度による PI 速度制御。0.5 秒で止まるタイムアウトを含む）、サーボの軌道追従と速度制限、`servos.behavior: "random"` のランダム動作（`random_motion.py`、`servos.random_groups` のグループごとに実機と同じ計算で動かす）、モードによる有効・無効、送信周期、REST API（ESP32 と同じエンドポイントだけ）、再接続。`/view`・`/phone` は別ポートの `build_sim_app` |
+| ファームウェア | `firmware.py`, `robot.py`, `robot_info.py`, `http_api.py`, `link.py` | マイコンの処理を移植したもの。cmd_vel から左右の duty への変換（`dc_drive` の開ループは `dc.min_duty` の床上げ、`encoder_drive` はエンコーダで測った車輪速度による PI 速度制御。0.5 秒で止まるタイムアウトを含む）、サーボの軌道追従と速度制限、`servos.behavior: "random"` のランダム動作（`random_motion.py`、`servos.random_groups` のグループごとに実機と同じ計算で動かす）、モードによる有効・無効、送信周期、REST API（マイコンと同じエンドポイントだけ）、再接続。`/view`・`/phone` は別ポートの `build_sim_app` |
 | エンジン | `engines/` | 実際に起きること。車輪の動き、エンコーダ、LiDAR。差し替え可能 |
-| モデル | `models.py` | ロードマップの段階ごとの構成（どの部品があるか、ESP32 のモード、有効なサーボ）。MJCF の組み立てとエンジンがこれを見る |
+| モデル | `models.py` | ロードマップの段階ごとの構成（どの部品があるか、マイコンのモード、有効なサーボ）。MJCF の組み立てとエンジンがこれを見る |
 | 表示 | `view.py` | ブラウザ用の 3D 表示（`/view`）。MuJoCo の画面外描画を MJPEG で配信し、視点はドラッグで操作 |
 | ワールド | `world.py`, `worlds/*.yaml`, `worlds/targets/*.png` | 壁や障害物の輪郭（LiDAR の光線計算と、Nav2 用地図の書き出しに使う）と、画像処理のターゲット |
 
@@ -225,12 +225,12 @@ smabo-sim は ESP32 だけでなく、前面ホルダーに挿したスマホ（
 
 `mujoco` は `engines/mujoco_model.py`（URDF と同じ寸法・関節で MJCF を組み立てる）と `engines/mujoco_engine.py` です。ほかのエンジンも、`engines/base.py` の `Engine` を実装して `engines/__init__.py` に登録すれば追加できます。
 
-### ESP32 との違い（意図的なもの）
-- ヘッダーの時刻は、ホストの実時間を使います（ESP32 は起動からのミリ秒）。
+### マイコンとの違い（意図的なもの）
+- ヘッダーの時刻は、ホストの実時間を使います（マイコンは起動からのミリ秒）。
 - ハードウェア設定（ピン、I2C、Wi-Fi）は保持しますが、効果はありません。変更すると notice を返します。
-- 既定の設定は、すぐ使えるように変えてあります（サーバーは `localhost`、エンコーダ走行と LiDAR を有効）。設定の名前は ESP32 と同じ `server.*` です。HTTP ポートは ESP32 と同じ 80 ですが、開けない環境では 8080 にします。
-- シミュレータだけの画面（`/view`・`/phone`）は REST とは別のポート（8090）にあります。REST のポートには ESP32 と同じエンドポイントしかありません。
-- 80 番の `/config` には ESP32 の設定だけが入ります。シミュレータの設定（`sim.*`・`view.*`）とスマホの設定（`phone.*`）は出さず、POST されても無視して notice を返します。スマホの設定はスマホ側の REST（8081）で変えます。
+- 既定の設定は、すぐ使えるように変えてあります（サーバーは `localhost`、エンコーダ走行と LiDAR を有効）。設定の名前はマイコンと同じ `server.*` です。HTTP ポートはマイコンと同じ 80 ですが、開けない環境では 8080 にします。
+- シミュレータだけの画面（`/view`・`/phone`）は REST とは別のポート（8090）にあります。REST のポートにはマイコンと同じエンドポイントしかありません。
+- 80 番の `/config` にはマイコンの設定だけが入ります。シミュレータの設定（`sim.*`・`view.*`）とスマホの設定（`phone.*`）は出さず、POST されても無視して notice を返します。スマホの設定はスマホ側の REST（8081）で変えます。
 
 ## ワールドと地図
 
@@ -256,6 +256,8 @@ smabo-sim export-map smabo_sim/worlds/room.yaml -o ../smabo-ros/smabo_navigation
 
 ```bash
 .venv/bin/pytest
+.venv/bin/ruff check .       # 書き方の検査（決まりは ruff.toml）
+.venv/bin/mypy smabo_sim     # 型の検査（設定は pyproject.toml）
 ```
 
 ## バージョンと互換性

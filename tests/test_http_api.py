@@ -1,4 +1,4 @@
-"""REST API keeps the ESP32 contract smabo-web relies on."""
+"""REST API keeps smabo-mcu contract smabo-web relies on."""
 
 import asyncio
 import json
@@ -21,7 +21,7 @@ def with_client(fn):
     asyncio.run(go())
 
 
-def test_get_config_returns_esp32_schema_with_cors():
+def test_get_config_returns_mcu_schema_with_cors():
     async def t(client, _robot):
         r = await client.get("/config", headers={"Origin": "http://localhost:5173"})
         assert r.status == 200 and r.headers["Access-Control-Allow-Origin"] == "http://localhost:5173"

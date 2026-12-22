@@ -38,7 +38,7 @@ import asyncio
 import fractions
 import logging
 import time
-from typing import Callable
+from typing import Any, Callable
 
 import numpy as np
 
@@ -71,14 +71,14 @@ def _make_track(render: Callable[[], np.ndarray], fps: float):
         def __init__(self) -> None:
             super().__init__()
             self._period = 1.0 / max(fps, 1.0)
-            self._start: float | None = None
+            self._t0: float | None = None
             self._next = 0.0
             self.frames = 0
 
         async def recv(self):
             now = time.monotonic()
-            if self._start is None:
-                self._start = self._next = now
+            if self._t0 is None:
+                self._t0 = self._next = now
             wait = self._next - now
             if wait > 0:
                 await asyncio.sleep(wait)
@@ -87,7 +87,7 @@ def _make_track(render: Callable[[], np.ndarray], fps: float):
             # phone camera's capture time: the receiver stamps images from it
             captured = time.monotonic()
             frame = VideoFrame.from_ndarray(render(), format="rgb24")
-            frame.pts = int((captured - self._start) * VIDEO_CLOCK)
+            frame.pts = int((captured - self._t0) * VIDEO_CLOCK)
             frame.time_base = fractions.Fraction(1, VIDEO_CLOCK)
             self.frames += 1
             return frame
@@ -113,8 +113,8 @@ class CameraStreamer:
         self._render = render
         self._publish = publish
         self._fps = fps
-        self._pc = None
-        self._track = None
+        self._pc: Any = None
+        self._track: Any = None
         self._retry: asyncio.TimerHandle | None = None
         self.state = "idle"
 
@@ -215,7 +215,7 @@ class WebPreviews:
         self._publish = publish
         self._fps = fps
         self._enabled = enabled
-        self._pcs: dict[str, object] = {}
+        self._pcs: dict[str, Any] = {}
 
     @property
     def available(self) -> bool:
@@ -236,26 +236,26 @@ class WebPreviews:
             return
         from aiortc import RTCConfiguration, RTCPeerConnection
 
-        pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+        pc: Any = RTCPeerConnection(RTCConfiguration(iceServers=[]))
         self._pcs[peer] = pc
         pc.addTrack(_make_track(self._render, self._fps))
 
         @pc.on("connectionstatechange")
         async def _on_state() -> None:
-            if pc.connectionState in ("failed", "closed") and self._pcs.get(peer) is pc:
+            if pc.connectionState in ("failed", "closed") and peer in self._pcs and self._pcs[peer] is pc:
                 del self._pcs[peer]
                 await pc.close()
 
         offer = await pc.createOffer()
         await pc.setLocalDescription(offer)            # gathers ICE into the SDP
-        if self._pcs.get(peer) is not pc:
+        if peer not in self._pcs or self._pcs[peer] is not pc:
             return                                     # superseded meanwhile
         self._publish("/webrtc/preview/offer", {
             "type": pc.localDescription.type, "sdp": pc.localDescription.sdp, "peer": peer})
         log.info("WebRTC camera: offer sent to smabo-web (%s)", peer)
 
     async def handle_answer(self, msg: dict) -> None:
-        pc = self._pcs.get(msg.get("peer"))
+        pc = self._pcs.get(str(msg.get("peer")))
         if pc is None or pc.signalingState != "have-local-offer":
             return
         from aiortc import RTCSessionDescription
@@ -266,7 +266,7 @@ class WebPreviews:
             log.warning("WebRTC camera: bad answer from smabo-web (%s)", e)
 
     async def handle_ice(self, msg: dict) -> None:
-        pc = self._pcs.get(msg.get("peer"))
+        pc = self._pcs.get(str(msg.get("peer")))
         cand = msg.get("candidate")
         if pc is None or not isinstance(cand, str) or not cand.strip():
             return

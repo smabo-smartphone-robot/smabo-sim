@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from smabo_sim.world import BUNDLED_WORLD, World
+from smabo_sim.world import World
 
 
 def room(w=4.0, h=2.0):

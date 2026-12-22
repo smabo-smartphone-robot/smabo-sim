@@ -3,7 +3,7 @@
 The roadmap (smabo-smartphone-robot.github.io) builds smabo up step by step:
 the phone alone, the base, then a module per guide. Each preset here is the
 robot as it stands at that step, in smabo_description's terms (xacro args
-``arm`` / ``hand`` / ``breadboard`` / ``mount``) plus what the ESP32 has wired
+``arm`` / ``hand`` / ``breadboard`` / ``mount``) plus what smabo-mcu has wired
 (encoders, lidar):
 
   name       roadmap step                           robot
@@ -19,7 +19,7 @@ robot as it stands at that step, in smabo_description's terms (xacro args
 The lidar (LD19) comes with the DG01D-E chassis (``mount:=dg01d_e``), whose
 mount carries it on top of the base.
 
-Picking a model sets ``sim.model`` and the ESP32 ``modes`` that model has
+Picking a model sets ``sim.model`` and smabo-mcu ``modes`` that model has
 hardware for, and enables only its servos — what you would configure on the
 real robot at that step.
 """
@@ -55,7 +55,7 @@ class RobotModel:
                 + (NECK_SERVOS if self.mount == "neck" else ()))
 
     def modes(self) -> dict[str, bool]:
-        """ESP32 ``modes`` for this hardware (same keys as config ``modes``)."""
+        """smabo-mcu ``modes`` for this hardware (same keys as config ``modes``)."""
         return {
             "servos": bool(self.servos()),
             "dc_drive": self.mobile and not self.encoder,
@@ -77,7 +77,7 @@ class RobotModel:
 MODELS: dict[str, RobotModel] = {m.name: m for m in (
     RobotModel("phone", "スマホだけ", (), base=False),
     RobotModel("base", "ベース+スマホ", ("app", "web", "face", "sensors", "voice", "imgproc",
-                                       "baseparts", "esp32")),
+                                       "baseparts", "mcu")),
     RobotModel("hand", "ハンド", ("hand",), hand=True, breadboard=True),
     RobotModel("neck", "首振り", ("neck",), mount="neck", breadboard=True),
     RobotModel("mobile", "移動ロボット", ("mobile",), mount="tt_motor", breadboard=True),

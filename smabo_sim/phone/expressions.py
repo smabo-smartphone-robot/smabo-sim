@@ -21,6 +21,7 @@ in the simulator's config as ``phone.face.expressions`` (saved with --save).
 
 from __future__ import annotations
 
+import builtins
 import copy
 import io
 import math
@@ -208,7 +209,7 @@ class FaceRest:
         return {"active": self.face.expression.id,
                 "expressions": [expression_to_json(x) for x in self.face.expressions.values()]}
 
-    def patch(self, expr_id: int, patch: dict) -> list[str] | None:
+    def patch(self, expr_id: int, patch: dict) -> builtins.list[str] | None:
         x = self.face.expressions.get(expr_id)
         if x is None:
             return None
@@ -252,7 +253,7 @@ class FaceRest:
         Image.fromarray(render_expression(x, w, h)).save(buf, "PNG")
         return buf.getvalue()
 
-    def _names_except(self, expr_id: int | None) -> list[str]:
+    def _names_except(self, expr_id: int | None) -> builtins.list[str]:
         return [x.name for x in self.face.expressions.values() if x.id != expr_id]
 
     def _changed(self) -> None:

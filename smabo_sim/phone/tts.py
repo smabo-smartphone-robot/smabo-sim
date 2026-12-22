@@ -90,7 +90,7 @@ class Speaker:
     def __init__(self, cfg) -> None:
         self.cfg = cfg
         self.backend = _backend()
-        self._proc = None
+        self._proc: subprocess.Popen | None = None
         self.spoken = 0
         if self.backend is None and self.enabled:
             log.warning("no speech synthesizer (macOS 'say' or espeak-ng) found: "
@@ -109,6 +109,7 @@ class Speaker:
         if not (self.enabled and self.available) or not text.strip():
             return False
         self.stop()
+        assert self.backend is not None  # self.available says so
         cmd = _command(self.backend, text, self.cfg.get("phone.tts.language", "ja-JP"),
                        self.cfg.get("phone.tts.voice", ""), float(self.cfg.get("phone.tts.rate", 0)))
         try:
@@ -129,7 +130,7 @@ class Speaker:
         return self._proc is not None and self._proc.poll() is None
 
     def stop(self) -> None:
-        if self.speaking:
+        if self._proc is not None and self._proc.poll() is None:
             self._proc.terminate()
         self._proc = None
 

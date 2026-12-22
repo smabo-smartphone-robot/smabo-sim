@@ -11,9 +11,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # the firmware ports are checked against the real smabo-mcu code (tests/test_firmware_parity.py)
+      - uses: actions/checkout@v4
+        with:
+          repository: smabo-smartphone-robot/smabo-mcu
+          path: .smabo-mcu
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
       - run: pip install -e ".[dev]"
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Type check (mypy)
+        run: mypy smabo_sim
       - run: python -m pytest -q
+        env:
+          SMABO_MCU_DIR: ${{ github.workspace }}/.smabo-mcu

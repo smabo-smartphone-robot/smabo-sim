@@ -8,9 +8,9 @@
 </p>
 
 > **smabo** is a palm-sized smartphone robot: your phone becomes its face and sensors, and it snaps together like blocks without tools.
-> This repository is the simulator that stands in for the ESP32, so you can try smabo without the hardware. Guides: [smabo-smartphone-robot.github.io/en](https://smabo-smartphone-robot.github.io/en/). Other repositories: [smabo-smartphone-robot](https://github.com/smabo-smartphone-robot).
+> This repository is the simulator that stands in for smabo-mcu, so you can try smabo without the hardware. Guides: [smabo-smartphone-robot.github.io/en](https://smabo-smartphone-robot.github.io/en/). Other repositories: [smabo-smartphone-robot](https://github.com/smabo-smartphone-robot).
 
-A simulator that is a drop-in replacement for smabo-esp32. It talks **the same protocol to the same peers** as the ESP32, so the server (smabo-app) and smabo-web work without any changes.
+A simulator that is a drop-in replacement for smabo-mcu. It talks **the same protocol to the same peers** as smabo-mcu, so the server (smabo-app) and smabo-web work without any changes.
 
 ## What it looks like
 
@@ -32,14 +32,14 @@ Recorded from `/view` and `/phone` with the MuJoCo engine (LiDAR and mapping are
 flowchart LR
   web["🖥️ smabo-web"]
   subgraph sim["smabo-sim（PC）"]
-    fw["in place of the ESP32<br/>REST :80"]
+    fw["in place of smabo-mcu<br/>REST :80"]
     ph["in place of the phone (face, IMU, GPS, camera)<br/>REST :8081"]
     view["simulator views :8090<br/>/view・/phone"]
   end
-  hub["server :9090<br/>smabo-app, or smabo_hub run on a PC"]
-  fw <-->|"WebSocket<br/>↑ /wheel_vels・joint_states・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| hub
-  ph <-->|"WebSocket<br/>↑ /imu/data・gps/fix …<br/>↓ /robot_face/expression・/robot_face/look_at・/speech/say"| hub
-  web <-->|WebSocket| hub
+  server["server :9090<br/>smabo-app, or smabo_server run on a PC"]
+  fw <-->|"WebSocket<br/>↑ /wheel_vels・joint_states・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| server
+  ph <-->|"WebSocket<br/>↑ /imu/data・gps/fix …<br/>↓ /robot_face/expression・/robot_face/look_at・/speech/say"| server
+  web <-->|WebSocket| server
   web -->|"REST /config /mode"| fw
   classDef here fill:#fde7c8,stroke:#d9822b,stroke-width:3px,color:#222
   class sim here
@@ -49,11 +49,11 @@ It runs on Ubuntu, Windows and macOS (Python 3.10 or later). ROS is not needed. 
 
 ## Usage
 
-First run the server to connect to on the PC. It is the same server that runs inside smabo-app (`packages/smabo_hub`), and it serves smabo-web too.
+First run the server to connect to on the PC. It is the same server that runs inside smabo-app (`packages/smabo_server`), and it serves smabo-web too.
 
 ```bash
-cd ../smabo-app/packages/smabo_hub
-dart run smabo_hub --port 9090 --web ../../assets/web/smabo-web.zip
+cd ../smabo-app/packages/smabo_server
+dart run smabo_server --port 9090 --web ../../assets/web/smabo-web.zip
 ```
 
 Then start the simulator.
@@ -64,14 +64,14 @@ python3 -m venv .venv
 .venv/bin/smabo-sim                        # connects to the server at ws://localhost:9090
 ```
 
-Open `http://localhost:9090/` in a browser to get smabo-web. The simulator tells the port of the ESP32 settings (REST) when it connects, so there is nothing to enter.
+Open `http://localhost:9090/` in a browser to get smabo-web. The simulator tells the port of smabo-mcu settings (REST) when it connects, so there is nothing to enter.
 
-- To try the phone part with the real smabo-app, connect to the server in smabo-app instead of smabo_hub (the iOS Simulator works too). Add `--no-phone` and give the phone's address with `--host` / `--port`.
-- To try navigation or motion planning, connect smabo-ros to the server (`hub_url:=ws://localhost:9090`, or `ws://host.docker.internal:9090` from Docker). Give it the same map as the simulator's world and you can navigate right away. Start smabo-ros with the robot configuration that has the drive base and an LD19, `SMABO_ROBOT=mobile` (`mount: dg01d_e`).
+- To try the phone part with the real smabo-app, connect to the server in smabo-app instead of smabo_server (the iOS Simulator works too). Add `--no-phone` and give the phone's address with `--host` / `--port`.
+- To try navigation or motion planning, connect smabo-ros to the server (`server_url:=ws://localhost:9090`, or `ws://host.docker.internal:9090` from Docker). Give it the same map as the simulator's world and you can navigate right away. Start smabo-ros with the robot configuration that has the drive base and an LD19, `SMABO_ROBOT=mobile` (`mount: dg01d_e`).
 
 ```bash
 cd ../smabo-ros
-SMABO_ROBOT=mobile SMABO_HUB_URL=ws://host.docker.internal:9090 \
+SMABO_ROBOT=mobile SMABO_SERVER_URL=ws://host.docker.internal:9090 \
   SMABO_MAP=/opt/smabo_ws/src/smabo-ros/smabo_navigation/maps/sim_room.yaml docker compose up
 ```
 
@@ -81,7 +81,7 @@ The ports are the same as on the real robot.
 
 | Port | Contents | Real robot |
 |---|---|---|
-| 80 (`--http-port`) | Only the REST settings API (`GET/POST /config`, `POST /mode`, `GET /status`) | Same as the ESP32 |
+| 80 (`--http-port`) | Only the REST settings API (`GET/POST /config`, `POST /mode`, `GET /status`) | Same as smabo-mcu |
 | 8081 (`--phone-port`) | The phone's settings REST API (`GET/POST /config`) | Same as smabo-app |
 | 8090 (`--view-port`) | Simulator-only pages: the 3D view `/view`, the phone's screen and camera `/phone` | None |
 
@@ -99,7 +99,7 @@ If port 80 cannot be opened (not root on Linux, or another program uses it), 808
 - The wheels turn with the characteristics of a DC motor (maximum torque at standstill, top speed at full duty) and move the robot through friction with the floor. Pushing against a wall makes them spin in place while the encoders keep counting.
 - The caster is a frictionless ball, and the arm uses position-controlled servos with the SG90's torque limit. The arm stops when it hits a shelf or the floor.
 - The LiDAR casts 360 rays from the laser's position to the obstacles. The viewer shows the hit points as red dots.
-- The `sensors` in the ESP32 settings (distance sensors you add) are measured too, from their place, direction, `max_range` and `fov_deg`, and sent on `/range`. No driver file is needed (`driver` can be any name). `z` (m, default 0.05) sets the height.
+- The `sensors` in smabo-mcu settings (distance sensors you add) are measured too, from their place, direction, `max_range` and `fov_deg`, and sent on `/range`. No driver file is needed (`driver` can be any name). `z` (m, default 0.05) sets the height.
 - Closing the viewer also ends the simulator.
 
 ### Viewing in a browser (no window)
@@ -127,10 +127,10 @@ You can choose the robot setup to match the step of the roadmap. Use `--model` a
 
 ![The eight models](docs/images/models.jpg)
 
-| Model | Roadmap step | Setup | ESP32 modes |
+| Model | Roadmap step | Setup | smabo-mcu modes |
 |---|---|---|---|
 | `phone` | (before the base) | The phone only (standing on a small stand) | none |
-| `base` | app, web, face, phone sensors, audio processing, image processing, base parts, esp32 | Base + phone (on the floor) | none |
+| `base` | app, web, face, phone sensors, audio processing, image processing, base parts, mcu | Base + phone (on the floor) | none |
 | `hand` | Hand | Base + both hands (`left_hand` / `right_hand`) + breadboard | servos |
 | `neck` | Head rotation | Base + breadboard on the pan stand (`head_pan`, MG996R) | servos |
 | `mobile` | Mobile robot | TT motor drive base + breadboard, no encoders | dc_drive |
@@ -139,7 +139,7 @@ You can choose the robot setup to match the step of the roadmap. Use `--model` a
 | `nav` (default) | Navigation, smabo-ros | Drive base + encoders + LiDAR | encoder_drive, lidar |
 
 - The setups are the same combinations as the xacro arguments of smabo_description (`arm` / `hand` / `breadboard` / `mount`), with the same joint names and axes.
-- Choosing a model sets `sim.model` and the ESP32's `modes` to match the setup and enables only the servos it has (the same settings you would make on the real robot at that step). A new config is sent to the server, and smabo-web shows a notice.
+- Choosing a model sets `sim.model` and smabo-mcu's `modes` to match the setup and enables only the servos it has (the same settings you would make on the real robot at that step). A new config is sent to the server, and smabo-web shows a notice.
 - Models without a drive base are fixed to the floor (head rotation: to its stand) and do not move on driving commands. Models without a LiDAR do not publish `/scan`.
 - Switching puts the robot back at the start position. The server's odometry continues counting from where it was, so restart the server if the offset bothers you.
 - You cannot switch while `--viewer` is open (restart with `--model`, or use `/view` in a browser).
@@ -166,7 +166,7 @@ The MuJoCo world has targets for the four image processing modes (aruco / qr / f
 
 ### The phone (the smabo-app part)
 
-smabo-sim reproduces not only the ESP32 but also the phone in the front holder (smabo-app). As smabo-app connects as a client to the server inside it, the simulated phone connects to the server on the PC (smabo_hub) as a separate client.
+smabo-sim reproduces not only smabo-mcu but also the phone in the front holder (smabo-app). As smabo-app connects as a client to the server inside it, the simulated phone connects to the server on the PC (smabo_server) as a separate client.
 
 | smabo-app | smabo-sim |
 |---|---|
@@ -192,11 +192,11 @@ smabo-sim reproduces not only the ESP32 but also the phone in the front holder (
 
 | Option | What it does |
 |---|---|
-| `--host` / `--port` | Where the server is: smabo-app, or smabo_hub on a PC (default `localhost:9090`) |
-| `--config my.json` | Overlays settings in the same format as the ESP32's `config.json`, so you can use your real robot's dimensions and servo settings |
-| `--save` | Writes settings changed over REST back to the `--config` file (like the ESP32 saving to flash) |
+| `--host` / `--port` | Where the server is: smabo-app, or smabo_server on a PC (default `localhost:9090`) |
+| `--config my.json` | Overlays settings in the same format as smabo-mcu's `config.json`, so you can use your real robot's dimensions and servo settings |
+| `--save` | Writes settings changed over REST back to the `--config` file (like smabo-mcu saving to flash) |
 | `--world w.yaml` | The world (default: the bundled `smabo_sim/worlds/room.yaml`) |
-| `--http-port` | Port of the REST API (default 80, same as the ESP32; 8080 if it cannot be opened) |
+| `--http-port` | Port of the REST API (default 80, same as smabo-mcu; 8080 if it cannot be opened) |
 | `--view-port` | Port of the simulator-only pages (`/view`, `/phone`) (default 8090) |
 | `--engine` | `kinematic` (default) or `mujoco` |
 | `--model` | The robot setup (roadmap step, default `nav`). See "Models for each roadmap step" above |
@@ -209,9 +209,9 @@ smabo-sim reproduces not only the ESP32 but also the phone in the front holder (
 
 | Layer | Files | Role |
 |---|---|---|
-| Firmware | `firmware.py`, `robot.py`, `robot_info.py`, `http_api.py`, `link.py` | A port of the ESP32's logic: converting cmd_vel to left/right duty (open loop in `dc_drive` with the `dc.min_duty` floor; in `encoder_drive`, PI speed control on the wheel speeds measured by the encoders; including the 0.5 s stop timeout), servo trajectory following and speed limits, random motion with `servos.behavior: "random"` (`random_motion.py`, moving each group in `servos.random_groups` with the same calculation as the real robot), enabling and disabling by mode, publish rates, the REST API (only the ESP32's endpoints), reconnecting. `/view` and `/phone` are `build_sim_app` on a separate port |
+| Firmware | `firmware.py`, `robot.py`, `robot_info.py`, `http_api.py`, `link.py` | A port of smabo-mcu's logic: converting cmd_vel to left/right duty (open loop in `dc_drive` with the `dc.min_duty` floor; in `encoder_drive`, PI speed control on the wheel speeds measured by the encoders; including the 0.5 s stop timeout), servo trajectory following and speed limits, random motion with `servos.behavior: "random"` (`random_motion.py`, moving each group in `servos.random_groups` with the same calculation as the real robot), enabling and disabling by mode, publish rates, the REST API (only smabo-mcu's endpoints), reconnecting. `/view` and `/phone` are `build_sim_app` on a separate port |
 | Engine | `engines/` | What actually happens: wheel motion, encoders, LiDAR. Replaceable |
-| Models | `models.py` | The setup for each roadmap step (which parts there are, the ESP32's modes, the enabled servos). The MJCF builder and the engines read it |
+| Models | `models.py` | The setup for each roadmap step (which parts there are, smabo-mcu's modes, the enabled servos). The MJCF builder and the engines read it |
 | View | `view.py` | The 3D view for browsers (`/view`). Streams MuJoCo's off-screen rendering as MJPEG; the view is controlled by dragging |
 | World | `world.py`, `worlds/*.yaml`, `worlds/targets/*.png` | Outlines of walls and obstacles (used for LiDAR ray casting and for exporting the Nav2 map) and the image processing targets |
 
@@ -223,12 +223,12 @@ There are two engines: `kinematic` (kinematics, the default) and `mujoco` (physi
 
 `mujoco` is `engines/mujoco_model.py` (builds the MJCF with the same dimensions and joints as the URDF) and `engines/mujoco_engine.py`. Other engines can be added by implementing `Engine` in `engines/base.py` and registering it in `engines/__init__.py`.
 
-### Differences from the ESP32 (intentional)
-- Header timestamps use the host's real time (the ESP32 uses milliseconds since boot).
+### Differences from smabo-mcu (intentional)
+- Header timestamps use the host's real time (smabo-mcu uses milliseconds since boot).
 - Hardware settings (pins, I2C, Wi-Fi) are kept but have no effect. Changing them returns a notice.
-- The default settings are changed so it works right away (server at `localhost`, encoder driving and LiDAR on). The settings use the ESP32's names, `server.*`. The HTTP port is 80 like the ESP32, but 8080 where 80 cannot be opened.
-- The simulator-only pages (`/view`, `/phone`) are on a separate port (8090) from REST. The REST port has only the ESP32's endpoints.
-- `/config` on port 80 contains only the ESP32's settings. The simulator's settings (`sim.*`, `view.*`) and the phone's settings (`phone.*`) are not shown, and if POSTed they are ignored with a notice. Change the phone's settings through the phone's REST API (8081).
+- The default settings are changed so it works right away (server at `localhost`, encoder driving and LiDAR on). The settings use smabo-mcu's names, `server.*`. The HTTP port is 80 like smabo-mcu, but 8080 where 80 cannot be opened.
+- The simulator-only pages (`/view`, `/phone`) are on a separate port (8090) from REST. The REST port has only smabo-mcu's endpoints.
+- `/config` on port 80 contains only smabo-mcu's settings. The simulator's settings (`sim.*`, `view.*`) and the phone's settings (`phone.*`) are not shown, and if POSTed they are ignored with a notice. Change the phone's settings through the phone's REST API (8081).
 
 ## Worlds and maps
 
@@ -254,6 +254,8 @@ smabo-sim export-map smabo_sim/worlds/room.yaml -o ../smabo-ros/smabo_navigation
 
 ```bash
 .venv/bin/pytest
+.venv/bin/ruff check .       # lint (rules in ruff.toml)
+.venv/bin/mypy smabo_sim     # type check (settings in pyproject.toml)
 ```
 
 ## Versions and compatibility

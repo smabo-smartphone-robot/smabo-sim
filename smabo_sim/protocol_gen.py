@@ -4,7 +4,7 @@ Imported by smabo_sim/protocol.py."""
 
 PROTOCOL_VERSION = 7
 
-ESP32_ADVERTISE = (
+MCU_ADVERTISE = (
     ("/config",            "std_msgs/msg/String"),
     ("/joint_info",        "smabo_interfaces/msg/JointInfo"),
     ("/mobile_robot_info", "smabo_interfaces/msg/MobileRobotInfo"),
@@ -16,7 +16,7 @@ ESP32_ADVERTISE = (
     ("/pong",              "std_msgs/msg/String"),
     ("/hello",             "smabo_interfaces/msg/Hello"),
 )
-ESP32_SUBSCRIBE = (
+MCU_SUBSCRIBE = (
     ("/cmd_vel",          "geometry_msgs/msg/Twist"),
     ("/joint_trajectory", "trajectory_msgs/msg/JointTrajectory"),
     ("/ping",             "std_msgs/msg/String"),

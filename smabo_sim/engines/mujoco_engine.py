@@ -13,7 +13,7 @@ What is simulated (and what the server and smabo-web therefore see):
 * The arm joints are position servos (SG90 torque limit, ``sim.servo_kp``)
   tracking the angles the servo firmware outputs, so the arm can be stopped by
   the shelf or the floor. ``/joint_states`` still reports the commanded angle,
-  exactly as the ESP32 does (hobby servos have no position feedback).
+  exactly as smabo-mcu does (hobby servos have no position feedback).
 * The LD06 casts 360 rays from the ``laser`` site against world obstacles
   (geom group 0), in the laser's own plane — if the chassis tilts, so does the
   scan.
@@ -187,7 +187,7 @@ class MujocoEngine(Engine):
                 d *= 1.0 + self._rng.normal(0.0, noise)
             self._travel[i] += d
         # "blocked": wheels turning but the chassis is not moving
-        if not self._wheel_act:
+        if not self._wheel_act or self._root_qvel is None:
             return
         wheel_speed = np.abs(self.data.ctrl[self._wheel_act]).max() * self._radius
         body_speed = float(np.linalg.norm(self.data.qvel[self._root_qvel:self._root_qvel + 2]))

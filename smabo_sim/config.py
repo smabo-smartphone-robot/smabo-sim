@@ -1,12 +1,12 @@
-"""Configuration store with the same schema as smabo-esp32's config.json.
+"""Configuration store with the same schema as smabo-mcu's config.json.
 
-``DEFAULTS`` mirrors ``smabo-esp32/config.py`` key for key, so smabo-web's
+``DEFAULTS`` mirrors ``smabo-mcu/config.py`` key for key, so smabo-web's
 config editor (which talks to ``GET/POST /config``) sees exactly what it would
 see on the real board. Hardware-only keys (pins, I2C, Wi-Fi) are kept for
 parity but have no effect in the simulator.
 
-Differences from the ESP32 defaults, chosen so the simulator works out of the
-box against a server on this PC (``dart run smabo_hub``, or smabo-app in the
+Differences from smabo-mcu defaults, chosen so the simulator works out of the
+box against a server on this PC (``dart run smabo_server``, or smabo-app in the
 iOS Simulator):
 
   * ``server`` → ``localhost:9090``, path ``/``.
@@ -15,7 +15,7 @@ iOS Simulator):
                  without root, or taken) the simulator falls back to 8080.
   * ``sim``    → simulator-only settings (engine, world, noise, rates).
 
-An ESP32 ``config.json`` can be loaded on top (``--config``) to simulate a
+An smabo-mcu ``config.json`` can be loaded on top (``--config``) to simulate a
 specific robot with its real geometry and servo limits.
 """
 
@@ -28,7 +28,7 @@ from typing import Any
 
 
 def _servo(channel, lo, hi, init=0, max_speed=120, enabled=True, invert=False):
-    """Same helper as smabo-esp32/config.py (500-2500 µs pulse range)."""
+    """Same helper as smabo-mcu/config.py (500-2500 µs pulse range)."""
     return {
         "channel": channel,
         "min_angle": lo,
@@ -45,7 +45,7 @@ def _servo(channel, lo, hi, init=0, max_speed=120, enabled=True, invert=False):
 DEFAULTS: dict[str, Any] = {
     "wifi": {"ssid": "your-ssid", "password": "your-password", "hostname": "smabo-sim"},
     "improv": {"enabled": True, "name": ""},  # BLE Wi-Fi setup; the sim has no BLE
-    # The server to connect to: smabo-app, or smabo_hub run on a PC.
+    # The server to connect to: smabo-app, or smabo_server run on a PC.
     "server": {
         "host": "localhost",
         "port": 9090,
@@ -73,7 +73,7 @@ DEFAULTS: dict[str, Any] = {
         "random_groups": [],
         "joint_states_rate": 20.0,
     },
-    # the arm's shape, as on the board (smabo-esp32/config.py)
+    # the arm's shape, as on the board (smabo-mcu/config.py)
     "arms": [{
         "name": "arm",
         "steps": [
@@ -87,6 +87,7 @@ DEFAULTS: dict[str, Any] = {
         "keep_out": [{"min": [-0.06, -0.08, 0.0], "max": [0.067, 0.08, 0.095]}],
     }],
     "dc": {
+        "drive": "diff",           # how the base moves (smabo-mcu drive_diff.py); the simulator has only diff
         "pins": {"pwma": 32, "ain2": 33, "ain1": 25, "stby": 26,
                  "bin1": 27, "bin2": 14, "pwmb": 12},
         "pwm_freq": 1000,
@@ -98,7 +99,7 @@ DEFAULTS: dict[str, Any] = {
         "trim": 0.0,               # straight-line trim (> 0: the robot drifts right)
         "start_duty": 0.0,         # board only (kick-start); not modelled
         "kick_ms": 150,
-        "speed_control": True,     # encoder_drive: PI wheel speed control (smabo-esp32)
+        "speed_control": True,     # encoder_drive: PI wheel speed control (smabo-mcu)
         "speed_kp": 2.0,
         "speed_ki": 15.0,
         "speed_i_max": 0.6,
@@ -124,7 +125,7 @@ DEFAULTS: dict[str, Any] = {
         "range_min": 0.05,
         "range_max": 12.0,
     },
-    # distance sensors, as on the board (smabo-esp32/sensors.py): their place and
+    # distance sensors, as on the board (smabo-mcu/sensors.py): their place and
     # reach are simulated, "driver" is not loaded. "z" (m, base_link) is for the simulator.
     "sensors": {},
     # ---- the browser view (http://localhost:<http.port>/view, MuJoCo) ---
@@ -135,7 +136,7 @@ DEFAULTS: dict[str, Any] = {
         "camera_side": "robot_left",    # end of the phone with the front camera (= device top)
         "screen": {"width": 512, "height": 256, "fps": 30.0},
         # The app's own settings live on the phone's REST /config (phone/settings.py,
-        # port http_port), not on the ESP32's: these keys are what it maps to.
+        # port http_port), not on smabo-mcu's: these keys are what it maps to.
         "http_port": 8081,              # the phone's REST /config (smabo-app serves the same)
         "imu_enabled": True,
         "imu_rate": 100.0,              # Hz (visual-inertial odometry); at most sim.physics_rate
@@ -146,7 +147,7 @@ DEFAULTS: dict[str, Any] = {
                    "front": True,      # only the front camera is simulated
                    "send_results": True, "send_video": True},
         # Odometry (/odom from /wheel_vels) is worked out by the server (smabo-app, or
-        # smabo_hub on a PC: --no-odom turns it off there). Kept for the app's settings.
+        # smabo_server on a PC: --no-odom turns it off there). Kept for the app's settings.
         "odometry": {"enabled": True, "send_odom": True, "send_wheel_vel": True},
         # GPS (/gps/fix, sensor_msgs/NavSatFix) like smabo-app's geolocator stream.
         # World x = east, y = north (ROS ENU); origin is where world (0, 0) lies.
@@ -205,10 +206,10 @@ class Config:
     Parameters
     ----------
     path : str, optional
-        JSON file (ESP32 ``config.json`` format) merged over ``DEFAULTS``.
+        JSON file (smabo-mcu ``config.json`` format) merged over ``DEFAULTS``.
         When ``persist`` is true, changes made over REST are written back.
     persist : bool
-        Write changes back to ``path`` (like the ESP32 flash mirror).
+        Write changes back to ``path`` (like smabo-mcu flash mirror).
     """
 
     def __init__(self, path: str | None = None, persist: bool = False,
@@ -231,12 +232,12 @@ class Config:
         return node
 
     def update(self, patch: dict) -> None:
-        """Deep-merge a patch (same semantics as the ESP32 ``Config.update``)."""
+        """Deep-merge a patch (same semantics as smabo-mcu ``Config.update``)."""
         self.data = deep_merge(self.data, patch)
         self.save()
 
     def save(self) -> None:
-        if not self.persist:
+        if not self.persist or self.path is None:
             return
         tmp = f"{self.path}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:

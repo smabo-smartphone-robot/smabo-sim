@@ -29,12 +29,13 @@ import asyncio
 import io
 import math
 import time
+from typing import Any
 
 from aiohttp import web
 
 from .models import MODELS, get_model
 
-_DEFAULT = {"azimuth": -140.0, "elevation": -30.0, "distance": 1.2, "follow": True,
+_DEFAULT: dict[str, Any] = {"azimuth": -140.0, "elevation": -30.0, "distance": 1.2, "follow": True,
             "lookat": [0.0, 0.0, 0.0]}
 _TOP = {"azimuth": -90.0, "elevation": -89.0, "distance": 4.0}
 
@@ -98,7 +99,7 @@ def add_view_routes(app: web.Application, get_engine, cfg, cors, switch_model=No
     quality = int(cfg.get("view.jpeg_quality", 80))
     camera = ViewCamera()
     show = {"scan": True}
-    cache = {"t": -1.0, "version": -1, "jpg": b""}
+    cache: dict[str, Any] = {"t": -1.0, "version": -1, "jpg": b""}
 
     def has_view() -> bool:
         return hasattr(get_engine(), "render_view")

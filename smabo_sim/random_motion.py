@@ -1,4 +1,4 @@
-"""Lifelike random servo motion, ported from ``smabo-esp32/random_motion.py``.
+"""Lifelike random servo motion, ported from ``smabo-mcu/random_motion.py``.
 
 With ``servos.behavior = "random"``, the joints listed in each of
 ``servos.random_groups`` fire together on that group's own timer:
