@@ -45,6 +45,7 @@ from typing import Any
 
 from aiohttp import web
 
+from . import config_schema
 from .origin import origin_allowed
 from .robot import SimRobot
 from .view import add_view_routes
@@ -147,9 +148,13 @@ def build_app(robot: SimRobot) -> web.Application:
     async def get_status(_request: web.Request) -> web.Response:
         return web.json_response(robot.status_json())
 
+    async def get_schema(_request: web.Request) -> web.Response:
+        return web.json_response(config_schema.schema(robot.cfg))
+
     app = _with_cors()
     app.router.add_get("/config", get_config)
     app.router.add_post("/config", post_config)
+    app.router.add_get("/config/schema", get_schema)
     app.router.add_post("/mode", post_mode)
     app.router.add_get("/status", get_status)
     return app

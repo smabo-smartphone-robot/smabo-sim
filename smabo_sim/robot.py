@@ -141,9 +141,10 @@ class SimRobot:
         if topic == "/cmd_vel":
             if self.drive_enabled():
                 lin = (msg.get("linear") or {}).get("x", 0.0)
+                lat = (msg.get("linear") or {}).get("y", 0.0)
                 ang = (msg.get("angular") or {}).get("z", 0.0)
                 self.drive.set_closed_loop(self.mode("encoder_drive"))
-                self.drive.set_cmd_vel(float(lin), float(ang), now)
+                self.drive.set_cmd_vel(float(lin), float(ang), now, float(lat))
         elif topic == "/joint_trajectory":
             if self.mode("servos"):
                 self.servos.load_trajectory(msg.get("joint_names") or [], msg.get("points") or [], now)

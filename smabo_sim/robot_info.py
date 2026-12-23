@@ -67,9 +67,10 @@ def joint_info(cfg):
     return out
 
 
-def mobile_robot_info(cfg):
-    """``/mobile_robot_info`` (smabo_interfaces/MobileRobotInfo): two wheels,
-    measured when they have encoders. What is not known is left out."""
+def mobile_robot_info(cfg, lateral=False):
+    """``/mobile_robot_info`` (smabo_interfaces/MobileRobotInfo): measured when
+    the wheels have encoders. ``lateral``: the drive (``drive_<name>.py``) moves
+    sideways, so ``dc.max_lateral`` is told. What is not known is left out."""
     modes, dc, enc = _map(cfg.get("modes")), _map(cfg.get("dc")), _map(cfg.get("encoder"))
     encoders = modes.get("encoder_drive") is True
     out = {"enabled": encoders or modes.get("dc_drive") is True, "measured": encoders}
@@ -77,6 +78,9 @@ def mobile_robot_info(cfg):
         v = _number(dc.get(k))
         if v is not None and v > 0:
             out[k] = v
+    lat = _number(dc.get("max_lateral"))
+    if lateral and lat is not None and lat > 0:
+        out["max_lateral"] = lat
     for k in ("odom_frame", "base_frame"):
         if enc.get(k):
             out[k] = enc[k]
@@ -102,8 +106,8 @@ def sensor_info(cfg):
     return {"sensors": out}
 
 
-def robot_info(cfg):
-    """``[(topic, message)]``: all three."""
+def robot_info(cfg, lateral=False):
+    """``[(topic, message)]``: all three. ``lateral``: as in mobile_robot_info."""
     return [("/joint_info", joint_info(cfg)),
-            ("/mobile_robot_info", mobile_robot_info(cfg)),
+            ("/mobile_robot_info", mobile_robot_info(cfg, lateral)),
             ("/sensor_info", sensor_info(cfg))]

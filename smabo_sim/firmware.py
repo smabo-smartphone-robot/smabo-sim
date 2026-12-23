@@ -48,6 +48,7 @@ class DiffKinematics:
     is added here in the same shape as on the robot."""
 
     WHEELS = ("left", "right")
+    LATERAL = False  # it ignores linear.y, as drive_diff.py does
 
     def __init__(self, cfg) -> None:
         self.cfg = cfg
@@ -104,7 +105,8 @@ class DriveFirmware:
         """
         return max(self.kin.full_speed(), 1e-6)
 
-    def set_cmd_vel(self, linear_x: float, angular_z: float, now: float) -> None:
+    def set_cmd_vel(self, linear_x: float, angular_z: float, now: float, linear_y: float = 0.0) -> None:
+        # linear_y: only a drive with LATERAL gets it; the simulated base is a left and a right wheel
         min_duty = self.cfg.get("dc.min_duty", 0.0)
         self._last_cmd = now
         v_l, v_r = self.kin.wheels(linear_x, angular_z)

@@ -93,6 +93,7 @@ DEFAULTS: dict[str, Any] = {
         "pwm_freq": 1000,
         "max_linear": 0.30,
         "max_angular": 1.50,
+        "max_lateral": 0.0,
         "wheel_radius": 0.030,
         "wheel_separation": 0.130,
         "min_duty": 0.0,
