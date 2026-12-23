@@ -102,8 +102,8 @@ def test_sim_robot_drives_the_mujoco_engine():
         robot._on_publish("/cmd_vel", {"linear": {"x": 0.2}, "angular": {"z": 0.0}})
         robot.physics_step(0.01)
         t[0] += 0.01
-    robot.publish_wheel_vel()
+    robot.publish_wheels()
     robot.publish_scan()
     assert e.pose().x > 0.1
-    topics = [s for s in sent if '"/wheel_vels"' in s or '"/scan"' in s]
-    assert len(topics) == 2
+    topics = [s for s in sent if '"/odom"' in s or '"/joint_states"' in s or '"/scan"' in s]
+    assert len(topics) == 3

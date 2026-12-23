@@ -43,7 +43,7 @@ class RobotModel:
     arm: bool = False
     hand: bool = False
     breadboard: bool = False
-    encoder: bool = False       # wheel encoders wired (encoder_drive, /wheel_vels → odom)
+    encoder: bool = False       # wheel encoders wired (encoder_drive, /odom and the wheels' /joint_states)
     lidar: bool = False         # LD19 on top (comes with mount dg01d_e)
 
     @property

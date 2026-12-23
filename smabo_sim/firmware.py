@@ -252,6 +252,11 @@ class ServoFirmware:
             cur, tgt, step = self._current[name], self._target[name], speed * dt
             self._current[name] = tgt if abs(tgt - cur) <= step else cur + (step if tgt > cur else -step)
 
+    def hold(self) -> None:
+        """``JointGroup.hold``: every joint stays where it is (``/emergency_stop``)."""
+        self._queue, self._idx = [], 0
+        self._target.update(self._current)
+
     def state(self) -> dict[str, float]:
         """Commanded angle of every joint in radians (what the firmware reports)."""
         return {n: a * math.pi / 180.0 for n, a in self._current.items()}

@@ -39,7 +39,7 @@ flowchart LR
     view["シミュレータの画面 :8090<br/>/view・/phone"]
   end
   server["サーバー :9090<br/>smabo-app、または PC で動かす smabo_server"]
-  fw <-->|"WebSocket<br/>↑ /wheel_vels・joint_states・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| server
+  fw <-->|"WebSocket<br/>↑ /odom・joint_states（サーボ・車輪）・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| server
   ph <-->|"WebSocket<br/>↑ /imu/data・gps/fix …<br/>↓ /robot_face/expression・/robot_face/look_at・/speech/say"| server
   web <-->|WebSocket| server
   web -->|"REST /config /mode"| fw
@@ -143,7 +143,7 @@ SMABO_ROBOT=mobile SMABO_SERVER_URL=ws://host.docker.internal:9090 \
 - 構成は smabo_description の xacro 引数（`arm` / `hand` / `breadboard` / `mount`）と同じ組み合わせで、関節名と軸も同じです。
 - モデルを選ぶと、`sim.model` とマイコンの `modes` をその構成に合わせ、その構成にあるサーボだけを有効にします（実機でその段階に設定する内容と同じ）。サーバーには新しい config を送り、smabo-web には通知が出ます。
 - 台車のないモデルは床（首振りは台）に固定で、走行の指令では動きません。LiDAR のないモデルは `/scan` を出しません。
-- 切り替えるとロボットはスタート位置に戻ります。サーバーのオドメトリは続きから数えるので、ずれが気になるときはサーバーを起動し直してください。
+- 切り替えるとロボットはスタート位置に戻り、シミュレーターが送るオドメトリ（`/odom`）も 0 から数え直します。
 - `--viewer` を開いているときは切り替えられません（`--model` で起動し直すか、ブラウザの `/view` を使ってください）。
 - 一覧は `GET /view/models` で取れます。モデルの定義は `smabo_sim/models.py` です。
 

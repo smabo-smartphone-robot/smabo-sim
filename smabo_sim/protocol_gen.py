@@ -2,25 +2,30 @@
 
 Imported by smabo_sim/protocol.py."""
 
-PROTOCOL_VERSION = 7
+PROTOCOL_VERSION = 8
 
 MCU_ADVERTISE = (
     ("/config",            "std_msgs/msg/String"),
     ("/joint_info",        "smabo_interfaces/msg/JointInfo"),
     ("/mobile_robot_info", "smabo_interfaces/msg/MobileRobotInfo"),
     ("/sensor_info",       "smabo_interfaces/msg/SensorInfo"),
-    ("/wheel_vels",        "smabo_interfaces/msg/WheelVels"),
+    ("/odom",              "nav_msgs/msg/Odometry"),
     ("/joint_states",      "sensor_msgs/msg/JointState"),
     ("/scan",              "sensor_msgs/msg/LaserScan"),
     ("/range",             "sensor_msgs/msg/Range"),
     ("/pong",              "std_msgs/msg/String"),
     ("/hello",             "smabo_interfaces/msg/Hello"),
+    ("/sensor_values",     "smabo_interfaces/msg/SensorValues"),
+    ("/battery_state",     "sensor_msgs/msg/BatteryState"),
+    ("/diagnostics",       "diagnostic_msgs/msg/DiagnosticArray"),
 )
 MCU_SUBSCRIBE = (
     ("/cmd_vel",          "geometry_msgs/msg/Twist"),
     ("/joint_trajectory", "trajectory_msgs/msg/JointTrajectory"),
     ("/ping",             "std_msgs/msg/String"),
     ("/server/info",      "smabo_interfaces/msg/ServerInfo"),
+    ("/emergency_stop",   "std_msgs/msg/Bool"),
+    ("/joint_command",    "sensor_msgs/msg/JointState"),
 )
 
 APP_ADVERTISE = (
@@ -41,6 +46,8 @@ APP_ADVERTISE = (
     ("/speech/say/result",            "smabo_interfaces/msg/CommandResult"),
     ("/robot_face/expression/result", "smabo_interfaces/msg/CommandResult"),
     ("/camera/snapshot/result",       "smabo_interfaces/msg/CameraSnapshotResult"),
+    ("/cameras",                      "smabo_interfaces/msg/Cameras"),
+    ("/battery_state",                "sensor_msgs/msg/BatteryState"),
 )
 APP_SUBSCRIBE = (
     ("/robot_face/expression",        "smabo_interfaces/msg/ExpressionCommand"),

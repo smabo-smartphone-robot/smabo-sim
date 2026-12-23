@@ -94,6 +94,7 @@ DEFAULTS: dict[str, Any] = {
         "max_linear": 0.30,
         "max_angular": 1.50,
         "max_lateral": 0.0,
+        "min_turning_radius": 0.0,  # m, for a car-like base; 0: it turns on the spot
         "wheel_radius": 0.030,
         "wheel_separation": 0.130,
         "min_duty": 0.0,
@@ -129,6 +130,8 @@ DEFAULTS: dict[str, Any] = {
     # distance sensors, as on the board (smabo-mcu/sensors.py): their place and
     # reach are simulated, "driver" is not loaded. "z" (m, base_link) is for the simulator.
     "sensors": {},
+    # batteries, as on the board (smabo-mcu/batteries.py): not simulated
+    "batteries": {},
     # ---- the browser view (http://localhost:<http.port>/view, MuJoCo) ---
     "view": {"width": 960, "height": 600, "fps": 15.0, "jpeg_quality": 80},
     # ---- the smartphone (smabo-app's part of the robot) -----------------
@@ -147,9 +150,9 @@ DEFAULTS: dict[str, Any] = {
         "camera": {"width": 640, "height": 480, "hfov_deg": 60.0, "fps": 20.0, "stream": True,
                    "front": True,      # only the front camera is simulated
                    "send_results": True, "send_video": True},
-        # Odometry (/odom from /wheel_vels) is worked out by the server (smabo-app, or
-        # smabo_server on a PC: --no-odom turns it off there). Kept for the app's settings.
-        "odometry": {"enabled": True, "send_odom": True, "send_wheel_vel": True},
+        # Odometry: the sim's firmware sends /odom itself, as smabo-mcu does (odom.py).
+        # What of it the phone sends outside (the app's settings).
+        "odometry": {"send_odom": True},
         # GPS (/gps/fix, sensor_msgs/NavSatFix) like smabo-app's geolocator stream.
         # World x = east, y = north (ROS ENU); origin is where world (0, 0) lies.
         "gps": {"enabled": True, "rate": 1.0,
