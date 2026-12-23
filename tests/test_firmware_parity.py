@@ -62,6 +62,7 @@ def _load(name: str, make=lambda module: module):
     """
     fake = types.ModuleType("machine")
     fake.Pin, fake.PWM = _Pin, _PWM
+    fake.I2C = fake.UART = object  # only imported by the drivers whose SETTINGS are read
     saved = sys.modules.get("machine")
     before = set(sys.modules)
     sys.modules["machine"] = fake
@@ -119,6 +120,22 @@ def test_distance_sensor_messages_match_the_board():
     assert sent[0][1].keys() == expected.keys()
     for key, value in expected.items():
         assert sent[0][1][key] == (pytest.approx(value, abs=1e-3) if isinstance(value, float) else value), key
+
+
+def test_driver_settings_match_the_board():
+    """The SETTINGS of the board's own drivers, and GET /config/schema for the same settings."""
+    from smabo_sim import config_schema as sim
+    classes = {"motor": "Motors", "servo": "Servos", "encoder": "Encoder", "lidar": "Lidar", "sensor": "Sensor"}
+    for kind, names in sim.DRIVERS.items():
+        for name, items in names.items():
+            board = _load(f"{kind}_{name}", lambda m, k=kind: getattr(m, classes[k]).SETTINGS)
+            assert list(board) == items, (kind, name)
+    files = sorted(p.name for p in MCU.iterdir() if p.suffix == ".py")
+    own = {"servos": {"joints": {"head_pan": {"driver": "example", "pin": 13}}},
+           "sensors": {"front": {"driver": "example", "pin": 4}}, "lidar": {"driver": "gone"}}
+    for overrides in ({}, own):
+        cfg = Config(overrides=overrides)
+        assert sim.schema(cfg) == _load("config_schema", lambda m, c=cfg: m.schema(c, files)), overrides
 
 
 # (linear, angular) per step, and the measured wheel speeds (m/s) the encoders report

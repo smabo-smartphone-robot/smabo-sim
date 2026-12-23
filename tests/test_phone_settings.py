@@ -28,7 +28,7 @@ def test_settings_tree_follows_the_app_schema():
     _cfg, _phone, s = make()
     j = s.to_json()
     assert set(j) == {"http", "sensors", "voice", "odometry", "speech", "face", "app"}
-    assert j["odometry"] == {"enabled": True, "send_odom": True, "send_wheel_vel": True}
+    assert j["odometry"] == {"send_odom": True}
     assert j["sensors"]["camera"]["send_video"] is True and j["voice"]["send_text"] is True
     assert j["http"] == {"port": 8081}
     assert j["sensors"]["imu"] == {"enabled": True, "rate_hz": 100}

@@ -37,7 +37,7 @@ flowchart LR
     view["simulator views :8090<br/>/view・/phone"]
   end
   server["server :9090<br/>smabo-app, or smabo_server run on a PC"]
-  fw <-->|"WebSocket<br/>↑ /wheel_vels・joint_states・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| server
+  fw <-->|"WebSocket<br/>↑ /odom・joint_states (servos, wheels)・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| server
   ph <-->|"WebSocket<br/>↑ /imu/data・gps/fix …<br/>↓ /robot_face/expression・/robot_face/look_at・/speech/say"| server
   web <-->|WebSocket| server
   web -->|"REST /config /mode"| fw
@@ -141,7 +141,7 @@ You can choose the robot setup to match the step of the roadmap. Use `--model` a
 - The setups are the same combinations as the xacro arguments of smabo_description (`arm` / `hand` / `breadboard` / `mount`), with the same joint names and axes.
 - Choosing a model sets `sim.model` and smabo-mcu's `modes` to match the setup and enables only the servos it has (the same settings you would make on the real robot at that step). A new config is sent to the server, and smabo-web shows a notice.
 - Models without a drive base are fixed to the floor (head rotation: to its stand) and do not move on driving commands. Models without a LiDAR do not publish `/scan`.
-- Switching puts the robot back at the start position. The server's odometry continues counting from where it was, so restart the server if the offset bothers you.
+- Switching puts the robot back at the start position, and the odometry the simulator sends (`/odom`) starts again from 0.
 - You cannot switch while `--viewer` is open (restart with `--model`, or use `/view` in a browser).
 - `GET /view/models` returns the list. The models are defined in `smabo_sim/models.py`.
 

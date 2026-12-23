@@ -6,7 +6,8 @@ those look. Units: m, rad, s.
 
     /joint_info         the joints and, when all of its joints are there, the arm
     /mobile_robot_info  how it drives, and what tells how far
-    /sensor_info        where the distance sensors sit
+    /sensor_info        where the distance sensors sit (not the ones that measure
+                        other things: sensor drivers with ``UNITS``)
 
 Pure functions (no hardware): they run on desktop Python too, and smabo-sim
 has a copy of this file.
@@ -28,10 +29,19 @@ def _number(v):
 
 
 def _joint(name, s):
-    """One servo; ``last_angle`` is where it was told to go last."""
+    """One servo; ``last_angle`` is where it was told to go last. A servo with
+    ``"mode": "velocity"`` (a continuous-rotation one) turns round and round at
+    the speed of ``/joint_command``: no limits, no position."""
     def rad(key, default=None):
         v = _number(s.get(key))
         return default if v is None else _rad(v)
+    if s.get("mode") == "velocity":
+        out = {"name": name, "type": "continuous", "command": "velocity",
+               "enabled": s.get("enabled") is not False}
+        speed = rad("max_speed")
+        if speed:
+            out["max_speed"] = speed
+        return out
     out = {
         "name": name, "type": "revolute",
         "min": rad("min_angle", _rad(-90)), "max": rad("max_angle", _rad(90)),
@@ -67,16 +77,32 @@ def joint_info(cfg):
     return out
 
 
-def mobile_robot_info(cfg):
-    """``/mobile_robot_info`` (smabo_interfaces/MobileRobotInfo): two wheels,
-    measured when they have encoders. What is not known is left out."""
+def wheel_joint(wheel):
+    """The joint of a wheel (a name in the drive's ``WHEELS``) in /joint_states and the URDF."""
+    return wheel + "_wheel_joint"
+
+
+def mobile_robot_info(cfg, lateral=False, wheels=("left", "right")):
+    """``/mobile_robot_info`` (smabo_interfaces/MobileRobotInfo): measured when
+    the wheels have encoders. ``lateral``: the drive (``drive_<name>.py``) moves
+    sideways, so ``dc.max_lateral`` is told. ``wheels``: the drive's ``WHEELS``,
+    told as ``wheel_joints`` when the encoders send them on /joint_states. What
+    is not known is left out."""
     modes, dc, enc = _map(cfg.get("modes")), _map(cfg.get("dc")), _map(cfg.get("encoder"))
     encoders = modes.get("encoder_drive") is True
     out = {"enabled": encoders or modes.get("dc_drive") is True, "measured": encoders}
+    if encoders and wheels:
+        out["wheel_joints"] = [wheel_joint(w) for w in wheels]
     for k in ("max_linear", "max_angular", "wheel_separation", "wheel_radius"):
         v = _number(dc.get(k))
         if v is not None and v > 0:
             out[k] = v
+    lat = _number(dc.get("max_lateral"))
+    if lateral and lat is not None and lat > 0:
+        out["max_lateral"] = lat
+    turning = _number(dc.get("min_turning_radius"))
+    if turning is not None and turning > 0:     # a car-like base: no turning on the spot
+        out["min_turning_radius"] = turning
     for k in ("odom_frame", "base_frame"):
         if enc.get(k):
             out[k] = enc[k]
@@ -90,20 +116,25 @@ def mobile_robot_info(cfg):
     return out
 
 
-def sensor_info(cfg):
+def sensor_info(cfg, not_distance=()):
     """``/sensor_info`` (smabo_interfaces/SensorInfo): the lidar and the
-    sensors that are turned on."""
+    distance sensors that are turned on. ``not_distance``: the names of the
+    sensors that measure something else (they send ``/sensor_values``)."""
     out, lidar = [], _map(cfg.get("lidar"))
     if _map(cfg.get("modes")).get("lidar") is True and lidar.get("frame_id"):
-        out.append({"name": lidar["frame_id"], "x": lidar.get("x", 0.0), "y": lidar.get("y", 0.0), "yaw": 0.0})
+        out.append({"name": lidar["frame_id"], "x": lidar.get("x", 0.0), "y": lidar.get("y", 0.0),
+                    "z": lidar.get("z", 0.0), "yaw": 0.0, "pitch": 0.0})
     for name, s in _map(cfg.get("sensors")).items():
-        if isinstance(s, dict) and s.get("driver") and s.get("enabled") is not False:
-            out.append({"name": name, "x": s.get("x", 0.0), "y": s.get("y", 0.0), "yaw": _rad(s.get("yaw_deg", 0.0))})
+        if (isinstance(s, dict) and s.get("driver") and s.get("enabled") is not False
+                and name not in not_distance):
+            out.append({"name": name, "x": s.get("x", 0.0), "y": s.get("y", 0.0), "z": s.get("z", 0.0),
+                        "yaw": _rad(s.get("yaw_deg", 0.0)), "pitch": _rad(s.get("pitch_deg", 0.0))})
     return {"sensors": out}
 
 
-def robot_info(cfg):
-    """``[(topic, message)]``: all three."""
+def robot_info(cfg, lateral=False, not_distance=(), wheels=("left", "right")):
+    """``[(topic, message)]``: all three. ``lateral`` and ``wheels``: as in
+    mobile_robot_info; ``not_distance``: as in sensor_info."""
     return [("/joint_info", joint_info(cfg)),
-            ("/mobile_robot_info", mobile_robot_info(cfg)),
-            ("/sensor_info", sensor_info(cfg))]
+            ("/mobile_robot_info", mobile_robot_info(cfg, lateral, wheels)),
+            ("/sensor_info", sensor_info(cfg, not_distance))]

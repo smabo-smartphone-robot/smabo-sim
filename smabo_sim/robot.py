@@ -5,7 +5,9 @@ Mirrors ``smabo-mcu/robot.py``:
   * the same connection to the server (smabo-app, or smabo_server on a PC), with
     the same advertise / subscribe sets, and saying who and what it is
     (``/hello``, ``/joint_info`` …, ``/config``) on every connect,
-  * the same inbound topics (``/cmd_vel``, ``/joint_trajectory``, ``/ping``),
+  * the same inbound topics (``/cmd_vel``, ``/joint_trajectory``, ``/ping``,
+    ``/emergency_stop``; ``/joint_command`` is taken and ignored: no velocity
+    joints are simulated),
   * the same outbound topics,
   * the same mode gating (servos / dc_drive / encoder_drive / lidar),
   * the same ``servos.behavior = "random"`` motion (``random_motion``),
@@ -32,9 +34,10 @@ from .config import Config
 from .engines import Engine
 from .firmware import DriveFirmware, ServoFirmware, trimmed
 from .models import RobotModel
+from .odom import Odometry, odom_msg
 from .protocol import MCU_ADVERTISE, MCU_SUBSCRIBE, hello_msg, server_info_warning
 from .random_motion import RandomMotion
-from .robot_info import robot_info
+from .robot_info import robot_info, wheel_joint
 
 
 log = logging.getLogger(__name__)
@@ -78,8 +81,11 @@ class SimRobot:
         self.wall = wall
         self.drive = DriveFirmware(cfg)
         self.servos = ServoFirmware(cfg.get("servos.joints") or {})
+        self.stopped = False   # /emergency_stop: nothing moves until it is released
         self.random_motion = RandomMotion(cfg, random.Random(cfg.get("sim.seed")))
         self._last_wheel_pub = clock()
+        self.odom = Odometry()      # where the wheels say it is (/odom), as smabo-mcu's
+        self.wheel_angles = [0.0, 0.0]  # rad, left and right (/joint_states), as smabo-mcu's
         self.on_server_settings_changed: Callable[[], None] | None = None
         self._protocol_warning: str | None = None
 
@@ -138,12 +144,23 @@ class SimRobot:
 
     def _on_publish(self, topic: str | None, msg: dict) -> None:
         now = self.clock()
-        if topic == "/cmd_vel":
+        if topic == "/emergency_stop":
+            on = (msg or {}).get("data") is True
+            if on != self.stopped:
+                self.stopped = on
+                if on:
+                    self.drive.stop()
+                    self.servos.hold()
+                self.notice("emergency stop" if on else "emergency stop released")
+        elif self.stopped and topic in ("/cmd_vel", "/joint_trajectory", "/joint_command"):
+            return                                  # nothing moves until it is released
+        elif topic == "/cmd_vel":
             if self.drive_enabled():
                 lin = (msg.get("linear") or {}).get("x", 0.0)
+                lat = (msg.get("linear") or {}).get("y", 0.0)
                 ang = (msg.get("angular") or {}).get("z", 0.0)
                 self.drive.set_closed_loop(self.mode("encoder_drive"))
-                self.drive.set_cmd_vel(float(lin), float(ang), now)
+                self.drive.set_cmd_vel(float(lin), float(ang), now, float(lat))
         elif topic == "/joint_trajectory":
             if self.mode("servos"):
                 self.servos.load_trajectory(msg.get("joint_names") or [], msg.get("points") or [], now)
@@ -162,7 +179,8 @@ class SimRobot:
     def physics_step(self, dt: float) -> None:
         now = self.clock()
         if self.mode("servos"):
-            self.random_motion.tick(now, self.servos)    # servos.behavior = "random"
+            if not self.stopped:
+                self.random_motion.tick(now, self.servos)    # servos.behavior = "random"
             self.servos.tick(now, dt)
         self.engine.set_joint_targets(self.servos.state())
         self.drive.set_closed_loop(self.mode("encoder_drive"))
@@ -173,7 +191,7 @@ class SimRobot:
             self.engine.set_wheel_targets(0.0, 0.0)
         self.engine.step(dt)
 
-    def publish_wheel_vel(self) -> None:
+    def publish_wheels(self) -> None:
         now = self.clock()
         dt = now - self._last_wheel_pub
         self._last_wheel_pub = now
@@ -182,7 +200,20 @@ class SimRobot:
             return
         v_l, v_r = trimmed(d_l / dt, d_r / dt, self.cfg.get("dc.trim", 0.0))
         self.drive.update_speed(v_l, v_r, dt)               # firmware speed control
-        self.publish("/wheel_vels", {"left": v_l, "right": v_r, "dt": dt})
+        # as smabo-mcu's wheel_publisher.py: /odom (integrated here), then the wheels' /joint_states
+        vx, wz = (v_l + v_r) / 2.0, (v_r - v_l) / self.cfg.get("dc.wheel_separation")
+        self.odom.integrate(vx, 0.0, wz, dt)
+        self.publish("/odom", odom_msg(self.cfg.get("encoder") or {}, self.odom, vx, 0.0, wz,
+                                       int(self.wall() * 1000)))
+        r = self.cfg.get("dc.wheel_radius")
+        turn = [v_l / r, v_r / r]
+        self.wheel_angles = [a + w * dt for a, w in zip(self.wheel_angles, turn)]
+        self.publish("/joint_states", {
+            "header": {"stamp": ros_stamp(self.wall()), "frame_id": ""},
+            "name": [wheel_joint("left"), wheel_joint("right")],
+            "position": list(self.wheel_angles),
+            "velocity": turn,
+        })
 
     def publish_joint_states(self) -> None:
         if not self.mode("servos"):
@@ -296,6 +327,8 @@ class SimRobot:
         self.servos = ServoFirmware(self.cfg.get("servos.joints") or {})
         self.drive.stop()
         self._last_wheel_pub = self.clock()
+        self.odom = Odometry()      # another robot: start again from 0, as smabo-mcu's reboot
+        self.wheel_angles = [0.0, 0.0]
         self.notice(f"smabo-sim: model → {model.name} ({model.label})")
         self.sync_config_to_server()
 

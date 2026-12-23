@@ -46,7 +46,7 @@ def test_rosbridge_connect_advertises_and_subscribes_like_the_mcu():
     robot.on_server_connect()
     adv = {(f["topic"], f["type"]) for f in out if f["op"] == "advertise"}
     sub = {(f["topic"], f["type"]) for f in out if f["op"] == "subscribe"}
-    assert ("/wheel_vels", "smabo_interfaces/msg/WheelVels") in adv
+    assert ("/odom", "nav_msgs/msg/Odometry") in adv
     assert ("/scan", "sensor_msgs/msg/LaserScan") in adv
     assert ("/cmd_vel", "geometry_msgs/msg/Twist") in sub
     assert ("/joint_trajectory", "trajectory_msgs/msg/JointTrajectory") in sub
@@ -68,16 +68,24 @@ def test_connect_publishes_config_without_wifi():
     assert out.index(pub[0]) > max(i for i, f in enumerate(out) if f["op"] == "advertise")
 
 
-def test_cmd_vel_drives_and_wheel_vel_reports_speed():
+def test_cmd_vel_drives_and_the_wheels_report_their_speed():
     robot, out, clock = make()
     publish(robot, "/cmd_vel", {"linear": {"x": 0.2}, "angular": {"z": 0.0}})
     robot._last_wheel_pub = clock.t
     run(robot, clock, 0.2)
-    robot.publish_wheel_vel()
-    wv = [f for f in out if f.get("topic") == "/wheel_vels"][-1]["msg"]
-    assert wv["left"] == pytest.approx(0.2, rel=1e-3) and wv["right"] == pytest.approx(0.2, rel=1e-3)
-    assert wv["dt"] == pytest.approx(0.2)
+    robot.publish_wheels()
+    js = [f for f in out if f.get("topic") == "/joint_states"][-1]["msg"]
+    r = robot.cfg.get("dc.wheel_radius")
+    assert js["name"] == ["left_wheel_joint", "right_wheel_joint"]
+    assert [w * r for w in js["velocity"]] == pytest.approx([0.2, 0.2], rel=1e-3)
+    assert [a * r for a in js["position"]] == pytest.approx([0.04, 0.04], rel=1e-2)
     assert robot.engine.pose().x == pytest.approx(0.04, rel=1e-2)
+    # /odom, integrated by the sim's firmware as smabo-mcu does, then the wheels
+    topics = [f.get("topic") for f in out if f.get("topic") in ("/odom", "/joint_states")]
+    assert topics[-2:] == ["/odom", "/joint_states"]
+    odom = [f for f in out if f.get("topic") == "/odom"][-1]["msg"]
+    assert odom["pose"]["pose"]["position"]["x"] == pytest.approx(0.04, rel=1e-2)
+    assert odom["twist"]["twist"]["linear"]["x"] == pytest.approx(0.2, rel=1e-3)
 
 
 def test_robot_stops_after_cmd_timeout():
@@ -209,6 +217,22 @@ def test_encoder_drive_spins_at_the_commanded_rate_despite_min_duty():
     for _ in range(40):                                    # 2 s, cmd_vel and encoders at 20 Hz
         publish(robot, "/cmd_vel", {"linear": {"x": 0.0}, "angular": {"z": 0.6}})
         run(robot, clock, 0.05)
-        robot.publish_wheel_vel()
+        robot.publish_wheels()
     assert robot.engine.pose().yaw - yaw0 == pytest.approx(1.2, rel=0.05)
 
+
+
+def test_the_emergency_stop_holds_the_robot_until_released():
+    robot, out, clock = make()
+    publish(robot, "/cmd_vel", {"linear": {"x": 0.2}})
+    run(robot, clock, 0.1)
+    publish(robot, "/emergency_stop", {"data": True})
+    x = robot.engine.pose().x
+    publish(robot, "/cmd_vel", {"linear": {"x": 0.2}})
+    run(robot, clock, 0.3)
+    assert robot.engine.pose().x == pytest.approx(x, abs=1e-3)
+    assert any(f.get("message") == "emergency stop" for f in out if f["op"] == "notice")
+    publish(robot, "/emergency_stop", {"data": False})
+    publish(robot, "/cmd_vel", {"linear": {"x": 0.2}})
+    run(robot, clock, 0.2)
+    assert robot.engine.pose().x > x + 0.02

@@ -139,7 +139,7 @@ def _jobs(cfg: Config, robot: SimRobot, link: ServerLink,
     jobs = [
         link.run(),
         _every(1.0 / cfg.get("sim.physics_rate", 100.0), physics_step),
-        _every(_rate(cfg, "encoder.publish_rate", 20.0), lambda _dt: robot.publish_wheel_vel()),
+        _every(_rate(cfg, "encoder.publish_rate", 20.0), lambda _dt: robot.publish_wheels()),
         _every(_rate(cfg, "servos.joint_states_rate", 20.0), lambda _dt: robot.publish_joint_states()),
         _every(_rate(cfg, "sim.lidar_rate", 10.0), lambda _dt: robot.publish_scan()),
         _every(0.1, lambda _dt: robot.publish_ranges()),
