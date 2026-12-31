@@ -157,11 +157,13 @@ def limit_step(cur: float, target: float, lo: float, hi: float, step=None, rnd=r
     """smabo-mcu ``random_motion.limit_step``: within lo … hi and, with ``step``
     ([min, max] degrees for one move), moved by at least min and at most max."""
     if isinstance(step, (list, tuple)) and len(step) == 2:
+        bounds: tuple[float, float] | None
         try:
-            s_lo, s_hi = abs(float(step[0])), abs(float(step[1]))
+            bounds = abs(float(step[0])), abs(float(step[1]))
         except (TypeError, ValueError):
-            s_lo = s_hi = None
-        if s_lo is not None and s_lo <= s_hi:
+            bounds = None
+        if bounds is not None and bounds[0] <= bounds[1]:
+            s_lo, s_hi = bounds
             d = target - cur
             sign = 1.0 if d > 0 or (d == 0 and rnd.random() < 0.5) else -1.0
             size = min(max(abs(d), s_lo), s_hi)

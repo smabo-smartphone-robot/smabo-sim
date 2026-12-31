@@ -68,7 +68,8 @@ def fit_servo_limits(patch: dict, current: dict) -> dict:
     fitted = {}
     for name, jp in joints.items():
         if isinstance(jp, dict) and jp:
-            merged = {**(now.get(name) or {}), **jp}
+            prev = now.get(name)
+            merged = {**(prev if isinstance(prev, dict) else {}), **jp}
             half = (merged.get("actuation_range") or 180) / 2.0
             jp = dict(jp)
             for key in ("min_angle", "max_angle"):
