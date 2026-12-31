@@ -61,7 +61,9 @@ def fit_servo_limits(patch: dict, current: dict) -> dict:
     """As smabo-mcu/config_rules.py: each joint's range (min_angle / max_angle)
     is kept within what its servo turns (±actuation_range / 2)."""
     servos = patch.get("servos")
-    joints = servos.get("joints") if isinstance(servos, dict) else None
+    if not isinstance(servos, dict):
+        return patch
+    joints = servos.get("joints")
     if not isinstance(joints, dict):
         return patch
     now = ((current or {}).get("servos") or {}).get("joints") or {}
