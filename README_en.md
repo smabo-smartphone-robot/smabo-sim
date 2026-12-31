@@ -18,7 +18,7 @@ A simulator that is a drop-in replacement for smabo-mcu. It talks **the same pro
 |---|---|
 | ![Driving](docs/images/drive.gif)<br/>DC motors and wheel friction are simulated (`mobile`, `encmobile`, `nav`) | ![LiDAR](docs/images/lidar.gif)<br/>Red dots are where the LD06's rays hit (`nav`) |
 | **Robot arm** | **Neck** |
-| ![Robot arm](docs/images/arm.gif)<br/>Position control within the SG90's torque limit (`arm`) | ![Neck](docs/images/neck.gif)<br/>The pan base's servo, `head_pan` (`neck`) |
+| ![Robot arm](docs/images/arm.gif)<br/>Position control within the SG90's torque limit (`arm`) | ![Neck](docs/images/neck.gif)<br/>The pan-tilt base's servos, `head_pan` and `head_tilt` (`neck`) |
 | **Hands** | **Face and speech** |
 | ![Hands](docs/images/hand.gif)<br/>The two hand servos, `left_hand` and `right_hand` (`hand`) | ![Face and speech](docs/images/face.gif)<br/>Expressions, blinks and speech bubbles on the phone's screen (every model) |
 | **Front camera** | **Mapping (smabo-ros)** |
@@ -132,7 +132,7 @@ You can choose the robot setup to match the step of the roadmap. Use `--model` a
 | `phone` | (before the base) | The phone only (standing on a small stand) | none |
 | `base` | app, web, face, phone sensors, audio processing, image processing, base parts, mcu | Base + phone (on the floor) | none |
 | `hand` | Hand | Base + both hands (`left_hand` / `right_hand`) + breadboard | servos |
-| `neck` | Head rotation | Base + breadboard on the pan stand (`head_pan`, MG996R) | servos |
+| `neck` | Head rotation | Base + breadboard on the pan-tilt stand (`head_pan` and `head_tilt`, MG996R) | servos |
 | `mobile` | Mobile robot | TT motor drive base + breadboard, no encoders | dc_drive |
 | `encmobile` | With encoders | Drive base + encoders | encoder_drive |
 | `arm` | Robot arm, motion planning | Base + arm (`arm_joint_1` to `4`) | servos |

@@ -174,7 +174,8 @@ def test_set_mode_enforces_encoder_over_dc():
 
 
 def test_set_config_rebuilds_servos_keeping_position():
-    robot, _, clock = make({"modes": {"servos": True}})
+    # by hand only: the neck's default random motion would move it too
+    robot, _, clock = make({"modes": {"servos": True}, "servos": {"behavior": "manual"}})
     publish(robot, "/joint_trajectory", {"joint_names": ["head_pan"], "points": [{"positions": [math.radians(40)]}]})
     run(robot, clock, 1.0)
     robot.set_config({"servos": {"joints": {"head_pan": {"max_speed": 30}}}})
@@ -236,3 +237,10 @@ def test_the_emergency_stop_holds_the_robot_until_released():
     publish(robot, "/cmd_vel", {"linear": {"x": 0.2}})
     run(robot, clock, 0.2)
     assert robot.engine.pose().x > x + 0.02
+
+
+def test_a_joint_range_beyond_the_servo_is_put_at_its_ends():
+    robot, _, _ = make()
+    robot.set_config({"servos": {"joints": {"head_pan": {"min_angle": -120, "max_angle": 100}}}})
+    assert robot.cfg.get("servos.joints.head_pan.min_angle") == -90
+    assert robot.cfg.get("servos.joints.head_pan.max_angle") == 90

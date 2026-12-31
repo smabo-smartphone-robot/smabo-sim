@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import math
 
 import numpy as np
 import pytest
@@ -50,7 +51,7 @@ def test_config_patch_sets_modes_and_enables_only_its_servos():
     assert cfg.get("sim.model") == "neck"
     assert cfg.get("modes") == {"servos": True, "dc_drive": False, "encoder_drive": False, "lidar": False}
     enabled = {n for n, j in cfg.get("servos.joints").items() if j["enabled"]}
-    assert enabled == {"head_pan"}
+    assert enabled == {"head_pan", "head_tilt"}
     assert cfg_for("mobile").get("modes.dc_drive") is True
     assert cfg_for("nav").get("modes") == {"servos": False, "dc_drive": False,
                                            "encoder_drive": True, "lidar": True}
@@ -72,7 +73,7 @@ def test_mujoco_builds_every_model_with_its_joints(name):
     m = MODELS[name]
     e = create_engine("mujoco", World.load(), cfg_for(name))
     joints = {e.model.joint(i).name for i in range(e.model.njnt)}
-    for servo in ("arm_joint_1", "left_hand", "head_pan"):
+    for servo in ("arm_joint_1", "left_hand", "head_pan", "head_tilt"):
         assert (servo in joints) == (servo in m.servos())
     assert ("left_wheel_joint" in joints) == m.mobile
     assert (mujoco.mj_name2id(e.model, mujoco.mjtObj.mjOBJ_SITE, "laser") >= 0) == m.lidar
@@ -89,6 +90,15 @@ def test_mujoco_neck_turns_the_base_and_hands_move():
     for _ in range(150):
         e.step(0.01)
     assert e.pose().yaw == pytest.approx(0.6, abs=0.05)
+
+    # the tilt turns the base about y: its top goes forward (+x) for a positive angle
+    e = create_engine("mujoco", World.load(), cfg_for("neck"))
+    top = e.model.body("base_link").id
+    e.set_joint_targets({"head_tilt": 0.15})
+    for _ in range(150):
+        e.step(0.01)
+    rot = e.data.xmat[top].reshape(3, 3)
+    assert rot[0, 2] == pytest.approx(math.sin(0.15), abs=0.03)
 
     e = create_engine("mujoco", World.load(), cfg_for("hand"))
     e.set_joint_targets({"left_hand": 1.0, "right_hand": -1.0})

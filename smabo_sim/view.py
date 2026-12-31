@@ -240,7 +240,7 @@ def _parts(m) -> list[str]:
     if m.lidar:
         out.append("LiDAR")
     if m.mount == "neck":
-        out.append("首振り台")
+        out.append("首振り台（パン・チルト）")
     if m.hand:
         out.append("ハンド")
     if m.arm:

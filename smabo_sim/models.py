@@ -10,7 +10,7 @@ robot as it stands at that step, in smabo_description's terms (xacro args
   phone      (before the base)                      the phone alone, on a stand
   base       face / phone sensors / audio / vision  base + phone, on the floor
   hand       ハンド                                  base + both hands
-  neck       首振り                                  base on the pan stand (head_pan)
+  neck       首振り                                  base on the pan-tilt stand (head_pan, head_tilt)
   mobile     移動ロボット                            TT-motor chassis, no encoders (dc_drive)
   encmobile  エンコーダ付                            chassis + encoders (encoder_drive)
   arm        ロボットアーム / 動作計画               base + 3-DOF arm and gripper
@@ -30,7 +30,7 @@ from dataclasses import dataclass
 
 ARM_SERVOS = ("arm_joint_1", "arm_joint_2", "arm_joint_3", "arm_joint_4")
 HAND_SERVOS = ("left_hand", "right_hand")
-NECK_SERVOS = ("head_pan",)
+NECK_SERVOS = ("head_pan", "head_tilt")
 
 
 @dataclass(frozen=True)

@@ -181,6 +181,15 @@ class DriveFirmware:
                 0.0 if abs(dr) <= _COAST else dr * top)
 
 
+def smooth(tau: float) -> float:
+    """``servo_controller.smooth``: the minimum-jerk curve (bell-shaped speed)."""
+    if tau <= 0.0:
+        return 0.0
+    if tau >= 1.0:
+        return 1.0
+    return tau * tau * tau * (10.0 + tau * (-15.0 + 6.0 * tau))
+
+
 class ServoFirmware:
     """``servo_controller.JointGroup`` (trajectory queue + speed-limited follower).
 
@@ -195,23 +204,33 @@ class ServoFirmware:
         self._queue: list[tuple[float, dict[str, float]]] = []
         self._idx = 0
         self._speed_override: dict[str, float] = {}
+        self._ease: dict[str, tuple[float, float, float, float]] = {}   # start, target, t0, duration
+        self._now = 0.0
+        self._commanded: dict[str, float] = {}   # name -> when its last commanded move is due
         for name, spec in joints.items():
             init = spec.get("last_angle", spec.get("init_angle", 0.0))
             init = _clamp(init, spec["min_angle"], spec["max_angle"])
             self._target[name] = init
             self._current[name] = init
 
-    def set_angle_deg(self, name: str, angle: float, speed: float | None = None) -> None:
+    def set_angle_deg(self, name: str, angle: float, speed: float | None = None,
+                      duration: float | None = None) -> None:
         """Move one joint toward ``angle`` (deg), like ``JointGroup.set_angle_deg``.
 
         Unknown or disabled joints are ignored. ``speed`` (deg/s) overrides the
         joint's ``max_speed`` for this move (``None`` clears the override); an
-        effective speed of 0 applies the angle at once.
+        effective speed of 0 applies the angle at once. ``duration`` (s) makes it
+        a smooth move that speeds up and slows down (``smooth``).
         """
         spec = self.joints.get(name)
         if spec is None or not spec.get("enabled", True):
             return
         self._target[name] = _clamp(angle, spec["min_angle"], spec["max_angle"])
+        self._ease.pop(name, None)
+        if duration is not None and duration > 0:
+            self._ease[name] = (self._current[name], self._target[name], self._now, duration)
+            self._speed_override.pop(name, None)
+            return
         if speed is None:
             self._speed_override.pop(name, None)
         else:
@@ -230,12 +249,17 @@ class ServoFirmware:
                        for n, p in zip(joint_names, pt.get("positions") or []) if n in self.joints}
             for n in targets:
                 self._speed_override.pop(n, None)     # trajectories use the config speed
+                self._ease.pop(n, None)
             if targets:
                 queue.append((now + t, targets))
         if queue:
+            for due, targets in queue:
+                for n in targets:
+                    self._commanded[n] = due
             self._queue, self._idx = queue, 0
 
     def tick(self, now: float, dt: float) -> None:
+        self._now = now
         while self._idx < len(self._queue) and now >= self._queue[self._idx][0]:
             for name, deg in self._queue[self._idx][1].items():
                 spec = self.joints[name]
@@ -246,15 +270,36 @@ class ServoFirmware:
                         self._current[name] = clamped
             self._idx += 1
         for name, spec in self.joints.items():
+            ease = self._ease.get(name)
+            if ease is not None and spec.get("enabled", True):
+                start, tgt, t0, dur = ease
+                tau = (now - t0) / dur if dur > 0 else 1.0
+                if tau >= 1.0:
+                    del self._ease[name]
+                    self._current[name] = tgt
+                else:
+                    self._current[name] = start + (tgt - start) * smooth(tau)
+                continue
             speed = self._speed_override.get(name, spec.get("max_speed", 0))
             if not spec.get("enabled", True) or speed <= 0:
                 continue
             cur, tgt, step = self._current[name], self._target[name], speed * dt
             self._current[name] = tgt if abs(tgt - cur) <= step else cur + (step if tgt > cur else -step)
 
+    def commanded_within(self, name: str, seconds: float, now: float) -> bool:
+        """``JointGroup.commanded_within``: commanded less than ``seconds`` ago."""
+        t = self._commanded.get(name)
+        return t is not None and now - t < seconds
+
+    def command_left(self, name: str, seconds: float, now: float) -> float:
+        """``JointGroup.command_left_ms`` (in s): how long it stays commanded (0: not)."""
+        t = self._commanded.get(name)
+        return 0.0 if t is None else max(0.0, seconds - (now - t))
+
     def hold(self) -> None:
         """``JointGroup.hold``: every joint stays where it is (``/emergency_stop``)."""
         self._queue, self._idx = [], 0
+        self._ease.clear()
         self._target.update(self._current)
 
     def state(self) -> dict[str, float]:
