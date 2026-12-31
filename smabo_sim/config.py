@@ -167,12 +167,12 @@ DEFAULTS: dict[str, Any] = {
                 "map_rotation_deg": 0.0,        # world frame rotated CCW from ENU
                 "accuracy": 3.0},               # m: reported accuracy and noise size
         # /speech/say read aloud on the host (macOS say / espeak-ng), like flutter_tts
-        "tts": {"enabled": True, "language": "ja-JP", "voice": "", "rate": 0},
+        "tts": {"enabled": True, "language": "en-US", "voice": "", "rate": 0},
         # what was said: typed text is sent as recognized (/speech_to_text, like
         # smabo-app's on-device recognition); the host microphone is recorded and
         # sent as audio (/speech/audio) for a program outside the phone
         "voice": {"enabled": True, "max_seconds": 10.0, "silence_ms": 1500, "silence_rms": 600.0,
-                  "wake_word": "smabo", "stt_locale": "ja_JP",    # kept for the app's settings
+                  "wake_word": "smabo", "stt_locale": "en_US",    # kept for the app's settings
                   "send_text": True, "send_audio": True},
         "speech": {"bubble": True, "ignore_repeated": True},      # /speech/say on the face
         "face": {"auto_hide": True, "auto_hide_seconds": 5},      # the app's UI; no effect here

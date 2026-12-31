@@ -41,7 +41,7 @@ class FakePopen:
 def fake_say(monkeypatch):
     FakePopen.started = []
     monkeypatch.setattr(tts, "_backend", lambda: "say")
-    monkeypatch.setattr(tts, "_say_voice", lambda lang: "Kyoko" if lang.startswith("ja") else "")
+    monkeypatch.setattr(tts, "_say_voice", lambda lang: "Samantha" if lang.startswith("en") else "")
     monkeypatch.setattr(tts, "_popen", FakePopen)
     return FakePopen
 
@@ -50,12 +50,12 @@ def fake_say(monkeypatch):
 def test_speech_say_is_read_aloud_and_interrupts(fake_say):
     sent = []
     phone, _, _ = make_phone(sent)
-    phone.handle("/speech/say", _goal(id="1", text="こんにちは"))
-    phone.handle("/speech/say", _goal(id="2", text="さようなら"))
+    phone.handle("/speech/say", _goal(id="1", text="Hello"))
+    phone.handle("/speech/say", _goal(id="2", text="Goodbye"))
     first, second = fake_say.started
-    assert first.cmd == ["say", "-v", "Kyoko", "--", "こんにちは"]
+    assert first.cmd == ["say", "-v", "Samantha", "--", "Hello"]
     assert not first.alive and second.alive                     # like tts.stop() + speak()
-    assert phone.face.state.bubble == "さようなら"
+    assert phone.face.state.bubble == "Goodbye"
     assert phone.speaker.speaking
 
 
@@ -115,7 +115,7 @@ def test_utterance_is_sent_as_base64_audiodata():
 def test_typed_text_is_synthesized_to_speech():
     sent = []
     phone, _, _ = make_phone(sent)
-    asyncio.run(phone.talk("こんにちは"))
+    asyncio.run(phone.talk("Hello"))
     pcm, rate = voice.wav_to_pcm(base64.b64decode(json.loads(sent[-1])["msg"]["data"]))
     assert rate == 16000 and len(pcm) > 8000 and np.abs(pcm).max() > 1000
 
