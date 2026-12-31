@@ -20,7 +20,7 @@ smabo-mcu をそのまま置き換えるシミュレータです。マイコン�
 |---|---|
 | ![走行](docs/images/drive.gif)<br/>DC モーターと車輪の摩擦を計算して走る（`mobile`・`encmobile`・`nav`） | ![LiDAR](docs/images/lidar.gif)<br/>赤い点が、LD06 の光線が当たった所（`nav`） |
 | **ロボットアーム** | **首振り** |
-| ![ロボットアーム](docs/images/arm.gif)<br/>SG90 のトルク上限つきの位置制御（`arm`） | ![首振り](docs/images/neck.gif)<br/>首振り台のサーボ `head_pan`（`neck`） |
+| ![ロボットアーム](docs/images/arm.gif)<br/>SG90 のトルク上限つきの位置制御（`arm`） | ![首振り](docs/images/neck.gif)<br/>首振り台のサーボ `head_pan`・`head_tilt`（`neck`） |
 | **ハンド** | **顔と発話** |
 | ![ハンド](docs/images/hand.gif)<br/>両手のサーボ `left_hand`・`right_hand`（`hand`） | ![顔と発話](docs/images/face.gif)<br/>スマホの画面に、表情・まばたき・吹き出しを描く（全モデル） |
 | **前面カメラ** | **地図作成（smabo-ros）** |
@@ -134,7 +134,7 @@ SMABO_ROBOT=mobile SMABO_SERVER_URL=ws://host.docker.internal:9090 \
 | `phone` | （ベースの前） | スマホだけ（小さなスタンドに立てる） | なし |
 | `base` | app・web・顔・スマホセンサ・音声処理・画像処理・ベースパーツ・mcu | ベース＋スマホ（床に置く） | なし |
 | `hand` | ハンド | ベース＋両手（`left_hand` / `right_hand`）＋ブレッドボード | servos |
-| `neck` | 首振り | 首振り台（`head_pan`、MG996R）の上にベース＋ブレッドボード | servos |
+| `neck` | 首振り | パン・チルトの首振り台（`head_pan`・`head_tilt`、MG996R）の上にベース＋ブレッドボード | servos |
 | `mobile` | 移動ロボット | TT モーター台車＋ブレッドボード、エンコーダなし | dc_drive |
 | `encmobile` | エンコーダ付 | 台車＋エンコーダ | encoder_drive |
 | `arm` | ロボットアーム・動作計画 | ベース＋アーム（`arm_joint_1`〜`4`） | servos |

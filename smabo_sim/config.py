@@ -35,6 +35,7 @@ def _servo(channel, lo, hi, init=0, max_speed=120, enabled=True, invert=False):
         "max_angle": hi,
         "min_us": 500,
         "max_us": 2500,
+        "actuation_range": 180,  # deg the servo turns from min_us to max_us
         "init_angle": init,
         "max_speed": max_speed,  # deg/s, 0 = jump instantly
         "enabled": enabled,
@@ -60,17 +61,23 @@ DEFAULTS: dict[str, Any] = {
         "lidar": True,
     },
     "servos": {
-        "behavior": "manual",
+        "behavior": "random",
         "joints": {
             "left_hand":   _servo(0, -90, 90, 0,   0),
             "right_hand":  _servo(1, -90, 90, 0,   0),
             "head_pan":    _servo(2, -90, 90, 0, 120),
-            "arm_joint_1": _servo(3, -90, 90, 0,  90),
-            "arm_joint_2": _servo(4, -90, 90, 0,  90),
-            "arm_joint_3": _servo(5, -90, 90, 0,  90),
-            "arm_joint_4": _servo(6, -90, 90, 0,  90),
+            "head_tilt":   _servo(3, -10, 10, 0, 120),
+            "arm_joint_1": _servo(4, -90, 90, 0,  90),
+            "arm_joint_2": _servo(5, -90, 90, 0,  90),
+            "arm_joint_3": _servo(6, -90, 90, 0,  90),
+            "arm_joint_4": _servo(7, -90, 90, 0,  90),
         },
-        "random_groups": [],
+        "random_groups": [
+            {"name": "neck", "joints": ["head_pan", "head_tilt"], "interval": [1.0, 5.0],
+             "step": {"head_pan": [3.0, 30.0], "head_tilt": [2.0, 6.0]},
+             "saccade_spread": 0.4, "drift": 0.04, "center_pull": 0.15,
+             "main_sequence": [13.2, 1.27]},
+        ],
         "joint_states_rate": 20.0,
     },
     # the arm's shape, as on the board (smabo-mcu/config.py)

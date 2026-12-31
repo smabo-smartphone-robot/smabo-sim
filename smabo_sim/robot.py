@@ -56,6 +56,28 @@ SIM_ONLY_KEYS = ("phone", "sim", "view")
 SIM_MCU_CLIENT = "smabo-mcu"
 WIFI_PASSWORD_MASK = "****"   # GET /config never returns the Wi-Fi password
 
+
+def fit_servo_limits(patch: dict, current: dict) -> dict:
+    """As smabo-mcu/config_rules.py: each joint's range (min_angle / max_angle)
+    is kept within what its servo turns (±actuation_range / 2)."""
+    servos = patch.get("servos")
+    joints = servos.get("joints") if isinstance(servos, dict) else None
+    if not isinstance(joints, dict):
+        return patch
+    now = ((current or {}).get("servos") or {}).get("joints") or {}
+    fitted = {}
+    for name, jp in joints.items():
+        if isinstance(jp, dict) and jp:
+            merged = {**(now.get(name) or {}), **jp}
+            half = (merged.get("actuation_range") or 180) / 2.0
+            jp = dict(jp)
+            for key in ("min_angle", "max_angle"):
+                v = merged.get(key)
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) > half:
+                    jp[key] = max(-half, min(half, v))
+        fitted[name] = jp
+    return {**patch, "servos": {**servos, "joints": fitted}}
+
 class SimRobot:
     """Owns firmware + engine; produces outbound frames through ``send``.
 
@@ -227,6 +249,20 @@ class SimRobot:
             "effort": [0.0] * len(state),
         })
 
+    def publish_servo_states(self) -> None:
+        """``Robot._servo_states_task``: an OK /diagnostics status ``<host>: random motion``
+        with ``{key: joint, value: "random" | "paused <s>"}``, sent when it changes."""
+        states = self.random_motion.states(self.clock(), self.servos) if self.mode("servos") else {}
+        if states == getattr(self, "_servo_states", None):
+            return
+        self._servo_states = states
+        host = self.cfg.get("wifi.hostname") or SIM_MCU_CLIENT
+        self.publish("/diagnostics", {
+            "header": {"stamp": {"sec": 0, "nanosec": 0}, "frame_id": ""},
+            "status": [{"level": 0, "name": "%s: random motion" % host, "message": "OK",
+                        "hardware_id": host,
+                        "values": [{"key": k, "value": v} for k, v in sorted(states.items())]}]})
+
     def publish_scan(self) -> None:
         if not self.mode("lidar"):
             return
@@ -302,6 +338,7 @@ class SimRobot:
                 patch["wifi"] = wifi
             else:
                 del patch["wifi"]
+        patch = fit_servo_limits(patch, self.cfg.data)
         sim_only = [k for k in SIM_ONLY_KEYS if patch.pop(k, None) is not None]
         if sim_only:
             self.notice("smabo-sim: not smabo-mcu settings, ignored: " + ", ".join(sim_only)

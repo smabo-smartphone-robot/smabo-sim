@@ -76,3 +76,40 @@ def test_trajectory_clears_the_random_speed_override():
     servos.set_angle_deg("head_pan", 40, speed=10)
     servos.tick(0.1, 1.0)
     assert abs(servos.state()["head_pan"] * 180 / math.pi - 10) < 0.01
+
+
+def test_a_commanded_joint_is_left_to_the_commands():
+    """Vision (or the Servo tab) moving head_pan: random motion leaves it alone
+    while the commands come and for pause_on_command after them."""
+    cfg = Config(overrides={"servos": {"behavior": "random", "random_groups": [GROUP]}})
+    servos = ServoFirmware(cfg.get("servos.joints"))
+    rm = RandomMotion(cfg, random.Random(1))
+    t, dt, held = 0.0, 0.02, []
+    while t < 10:
+        if int(t * 5) != int((t - dt) * 5):          # 5 commands a second, as vision sends
+            servos.load_trajectory(["head_pan"], [{"positions": [0.3]}], t)
+        rm.tick(t, servos)
+        servos.tick(t, dt)
+        if t > 1:
+            held.append(round(servos.state()["head_pan"], 4))
+        t += dt
+    assert set(held) == {0.3}
+    assert servos.commanded_within("head_pan", 3.0, t + 2.5)
+    assert not servos.commanded_within("head_pan", 3.0, t + 3.5)
+
+
+def test_states_tell_which_joints_wait_after_a_command():
+    """/diagnostics ``random motion``: the same values as smabo-mcu's RandomMotion.states."""
+    cfg = Config(overrides={"servos": {"behavior": "random", "random_groups": [GROUP]}})
+    servos = ServoFirmware(cfg.get("servos.joints"))
+    rm = RandomMotion(cfg, random.Random(1))
+    servos.load_trajectory(["head_pan"], [{"positions": [0.3]}], 10.0)
+    states = rm.states(10.9, servos)
+    assert states["head_pan"] == "paused 3"                     # 2.1 s left, rounded up
+    assert all(v == "random" for k, v in states.items() if k != "head_pan")
+    assert rm.states(13.5, servos)["head_pan"] == "random"
+
+
+def test_states_are_empty_unless_the_mode_is_random():
+    cfg = Config(overrides={"servos": {"behavior": "manual", "random_groups": [GROUP]}})
+    assert RandomMotion(cfg).states(0.0, ServoFirmware(cfg.get("servos.joints"))) == {}

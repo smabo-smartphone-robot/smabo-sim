@@ -6,9 +6,10 @@ link frames, joint names, axes and limits, so joint angles mean exactly what
 they mean in the URDF / MoveIt. All the parts
 a model can have (no model has every one):
 
-  [pan_stand_link (fixed on the floor) ─ pan_link ← head_pan (z)]   mount:=neck
+  [pan_stand_link (fixed on the floor) ─ pan_link ← head_pan (z)
+     ─ tilt_link ← head_tilt (y)]                                  mount:=neck
   base_link (bottom centre of the base box; free joint only on a chassis,
-             otherwise fixed on the floor or on pan_link)
+             otherwise fixed on the floor or on tilt_link)
     ├─ chassis (TT / DG01D-E motor chassis, ball caster)    mount:=tt_motor|dg01d_e
     │    ├─ left_wheel_link   ← left_wheel_joint  (hinge y, velocity motor)
     │    └─ right_wheel_link  ← right_wheel_joint
@@ -86,7 +87,8 @@ HAND_JOINTS = (("left_hand", "left_hand_link", (0.0003, 0.052, 0.050), 1),
 HAND_BOX = (0.010, 0.0185, 0.030)          # fallback / collision half sizes (y extends outward)
 # neck (smabo_neck.xacro)
 PAN_JOINT_Z = 0.0438                      # head_pan above pan_stand_link (floor)
-PAN_TO_BASE_Z = 0.015                     # base_link above pan_link
+PAN_TO_BASE_Z = 0.015                     # base_link above pan_link at tilt 0
+TILT_AXIS = (-0.005, 0.028)               # head_tilt (y axis) in base_link: x, z
 PAN_STAND = (0.057, 0.0508)               # fallback cylinder radius, height
 PAN_PLATE = (0.055, 0.018)
 BREADBOARD_BOX = ((-0.0725, -0.047), (-0.05, 0.05), (0.0005, 0.0978))
@@ -131,7 +133,7 @@ def phone_axes(camera_side: str) -> tuple[tuple, tuple, tuple]:
 
 
 SERVO_TORQUE = 0.18        # N·m, SG90 stall torque
-PAN_TORQUE = 1.0           # N·m, MG996R (head_pan) stall torque
+PAN_TORQUE = 1.0           # N·m, MG996R (head_pan, head_tilt) stall torque
 WHEEL_TORQUE = 0.10        # N·m, TT gear motor (~6 V) stall torque at the wheel
 
 
@@ -410,6 +412,8 @@ class _Robot:
     </body>"""
         if m.mount == "neck":
             lo, hi = self._limits().get("head_pan", (-math.pi / 2, math.pi / 2))
+            tlo, thi = self._limits().get("head_tilt", (-math.radians(10), math.radians(10)))
+            tx, tz = TILT_AXIS
             sr, sh = PAN_STAND
             pr, ph = PAN_PLATE
             stand = "" if self.meshes else (
@@ -421,8 +425,11 @@ class _Robot:
       <body name="pan_link" pos="0 0 {PAN_JOINT_Z}">
         <joint name="head_pan" type="hinge" axis="0 0 1" range="{_v(lo, hi)}" damping="0.02" armature="0.002"/>
         {plate}{self.visual('pan_link', 'part')}
-        <body name="base_link" pos="0 0 {PAN_TO_BASE_Z}">
-          {self.base_contents()}
+        <body name="tilt_link" pos="{_v(tx, 0, PAN_TO_BASE_Z + tz)}">
+          <joint name="head_tilt" type="hinge" axis="0 1 0" range="{_v(tlo, thi)}" damping="0.02" armature="0.002"/>
+          <body name="base_link" pos="{_v(-tx, 0, -tz)}">
+            {self.base_contents()}
+          </body>
         </body>
       </body>
     </body>"""
@@ -469,7 +476,7 @@ class _Robot:
                     f'forcerange="{-WHEEL_TORQUE} {WHEEL_TORQUE}"/>' for s in ("left", "right")]
         kp = float(self.cfg.get("sim.servo_kp", 1.5))
         for name in self.model.servos():
-            torque = PAN_TORQUE if name == "head_pan" else SERVO_TORQUE
+            torque = PAN_TORQUE if name in ("head_pan", "head_tilt") else SERVO_TORQUE
             gain = kp * (torque / SERVO_TORQUE)
             out.append(f'<position name="{name}" joint="{name}" kp="{gain:.6g}" '
                        f'forcerange="{-torque} {torque}"/>')
