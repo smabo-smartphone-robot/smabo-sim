@@ -110,7 +110,7 @@ class Speaker:
             return False
         self.stop()
         assert self.backend is not None  # self.available says so
-        cmd = _command(self.backend, text, self.cfg.get("phone.tts.language", "ja-JP"),
+        cmd = _command(self.backend, text, self.cfg.get("phone.tts.language", "en-US"),
                        self.cfg.get("phone.tts.voice", ""), float(self.cfg.get("phone.tts.rate", 0)))
         try:
             self._proc = _popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -143,7 +143,7 @@ def synth_wav(text: str, cfg) -> bytes | None:
     fd, path = tempfile.mkstemp(suffix=".wav")
     os.close(fd)
     try:
-        cmd = _command(backend, text, cfg.get("phone.tts.language", "ja-JP"),
+        cmd = _command(backend, text, cfg.get("phone.tts.language", "en-US"),
                        cfg.get("phone.tts.voice", ""), float(cfg.get("phone.tts.rate", 0)), out_wav=path)
         subprocess.run(cmd, check=True, capture_output=True, timeout=30)
         with open(path, "rb") as f:

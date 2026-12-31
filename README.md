@@ -1,45 +1,43 @@
 # smabo-sim
 
-*[English](./README_en.md) / 日本語*
+*English / [日本語](./README.ja.md)*
 
 <p align="center">
-  <img src="docs/images/hero.gif" alt="シミュレーターの中で走り、アームを動かし、話す smabo" width="880"><br>
-  <b>実機がなくても、smabo を走らせ、腕を動かし、話させられる</b>
+  <img src="docs/images/hero.gif" alt="smabo driving, moving its arm and talking in the simulator" width="880"><br>
+  <b>Drive smabo, move its arm and make it talk, without the robot</b>
 </p>
 
-> **smabo（スマボ）** は、手のひらサイズのスマホロボット（スマートフォンロボット）です。手持ちのスマホが顔とセンサーになり、工具なしでブロックのように組み立てられます。
-> このリポジトリは smabo のシミュレータ（マイコンの代わりに動く）です。使い方は [公式サイト](https://smabo-smartphone-robot.github.io/)、ほかのリポジトリは [smabo-smartphone-robot](https://github.com/smabo-smartphone-robot) を見てください。
->
-> *smabo is a palm-sized smartphone robot: your phone becomes its face and sensors, and it snaps together without tools. This repository is the simulator that stands in for smabo-mcu. Guides: [smabo-smartphone-robot.github.io](https://smabo-smartphone-robot.github.io/)*
+> **smabo** is a palm-sized smartphone robot: your phone becomes its face and sensors, and it snaps together like blocks without tools.
+> This repository is the simulator that stands in for smabo-mcu, so you can try smabo without the hardware. Guides: [smabo-smartphone-robot.github.io/en](https://smabo-smartphone-robot.github.io/). Other repositories: [smabo-smartphone-robot](https://github.com/smabo-smartphone-robot).
 
-smabo-mcu をそのまま置き換えるシミュレータです。マイコンと**同じプロトコルで、同じ相手**とやり取りするので、サーバー（smabo-app）と smabo-web は何も変えずに使えます。
+A simulator that is a drop-in replacement for smabo-mcu. It talks **the same protocol to the same peers** as smabo-mcu, so the server (smabo-app) and smabo-web work without any changes.
 
-## 動いている様子
+## What it looks like
 
-| **走行** | **LiDAR** |
+| **Driving** | **LiDAR** |
 |---|---|
-| ![走行](docs/images/drive.gif)<br/>DC モーターと車輪の摩擦を計算して走る（`mobile`・`encmobile`・`nav`） | ![LiDAR](docs/images/lidar.gif)<br/>赤い点が、LD06 の光線が当たった所（`nav`） |
-| **ロボットアーム** | **首振り** |
-| ![ロボットアーム](docs/images/arm.gif)<br/>SG90 のトルク上限つきの位置制御（`arm`） | ![首振り](docs/images/neck.gif)<br/>首振り台のサーボ `head_pan`・`head_tilt`（`neck`） |
-| **ハンド** | **顔と発話** |
-| ![ハンド](docs/images/hand.gif)<br/>両手のサーボ `left_hand`・`right_hand`（`hand`） | ![顔と発話](docs/images/face.gif)<br/>スマホの画面に、表情・まばたき・吹き出しを描く（全モデル） |
-| **前面カメラ** | **地図作成（smabo-ros）** |
-| ![前面カメラ](docs/images/camera.gif)<br/>スマホの前面カメラの映像。画像処理のターゲットも写る（全モデル） | ![地図作成（smabo-ros）](https://raw.githubusercontent.com/smabo-smartphone-robot/smabo-ros/main/docs/images/slam.gif)<br/>smabo-ros をつなぐと、SLAM・ナビゲーション・動作計画も試せる |
+| ![Driving](docs/images/drive.gif)<br/>DC motors and wheel friction are simulated (`mobile`, `encmobile`, `nav`) | ![LiDAR](docs/images/lidar.gif)<br/>Red dots are where the LD06's rays hit (`nav`) |
+| **Robot arm** | **Neck** |
+| ![Robot arm](docs/images/arm.gif)<br/>Position control within the SG90's torque limit (`arm`) | ![Neck](docs/images/neck.gif)<br/>The pan-tilt base's servos, `head_pan` and `head_tilt` (`neck`) |
+| **Hands** | **Face and speech** |
+| ![Hands](docs/images/hand.gif)<br/>The two hand servos, `left_hand` and `right_hand` (`hand`) | ![Face and speech](docs/images/face.gif)<br/>Expressions, blinks and speech bubbles on the phone's screen (every model) |
+| **Front camera** | **Mapping (smabo-ros)** |
+| ![Front camera](docs/images/camera.gif)<br/>The phone's front camera, with the image processing targets (every model) | ![Mapping (smabo-ros)](https://raw.githubusercontent.com/smabo-smartphone-robot/smabo-ros/main/docs/images/slam.gif)<br/>With smabo-ros connected you can also try SLAM, navigation and motion planning |
 
-MuJoCo エンジンの `/view`・`/phone` を録画したものです（LiDAR と地図作成は早送り）。
+Recorded from `/view` and `/phone` with the MuJoCo engine (LiDAR and mapping are sped up).
 
-## 全体の中での位置
+## Where it fits
 
 ```mermaid
 flowchart LR
   web["🖥️ smabo-web"]
   subgraph sim["smabo-sim（PC）"]
-    fw["マイコンの代わり<br/>REST :80"]
-    ph["スマホの代わり（顔・IMU・GPS・カメラ）<br/>REST :8081"]
-    view["シミュレータの画面 :8090<br/>/view・/phone"]
+    fw["in place of smabo-mcu<br/>REST :80"]
+    ph["in place of the phone (face, IMU, GPS, camera)<br/>REST :8081"]
+    view["simulator views :8090<br/>/view・/phone"]
   end
-  server["サーバー :9090<br/>smabo-app、または PC で動かす smabo_server"]
-  fw <-->|"WebSocket<br/>↑ /odom・joint_states（サーボ・車輪）・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| server
+  server["server :9090<br/>smabo-app, or smabo_server run on a PC"]
+  fw <-->|"WebSocket<br/>↑ /odom・joint_states (servos, wheels)・scan・pong<br/>↓ /cmd_vel・/joint_trajectory・/ping"| server
   ph <-->|"WebSocket<br/>↑ /imu/data・gps/fix …<br/>↓ /robot_face/expression・/robot_face/look_at・/speech/say"| server
   web <-->|WebSocket| server
   web -->|"REST /config /mode"| fw
@@ -47,29 +45,29 @@ flowchart LR
   class sim here
 ```
 
-Ubuntu・Windows・macOS で動きます（Python 3.10 以上）。ROS は不要です。前面ホルダーのスマホ（smabo-app）の顔・IMU・カメラも再現します（下の「スマホ」）。
+It runs on Ubuntu, Windows and macOS (Python 3.10 or later). ROS is not needed. It also reproduces the phone in the front holder (smabo-app): its face, IMU and camera (see "The phone" below).
 
-## 使い方
+## Usage
 
-まず、つなぐ先のサーバーを PC で動かします。サーバーは smabo-app の中にあるもの（`packages/smabo_server`）と同じで、smabo-web も配ります。
+First run the server to connect to on the PC. It is the same server that runs inside smabo-app (`packages/smabo_server`), and it serves smabo-web too.
 
 ```bash
 cd ../smabo-app/packages/smabo_server
 dart run smabo_server --port 9090 --web ../../assets/web/smabo-web.zip
 ```
 
-次に、シミュレータを起動します。
+Then start the simulator.
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e '.[dev]'          # Windows: .venv\Scripts\pip install -e ".[dev]"
-.venv/bin/smabo-sim                        # ws://localhost:9090 のサーバーへ接続
+.venv/bin/smabo-sim                        # connects to the server at ws://localhost:9090
 ```
 
-ブラウザで `http://localhost:9090/` を開くと smabo-web が出ます。マイコンの設定（REST）の番号は、シミュレータがつないだときに知らせるので、入力は要りません。
+Open `http://localhost:9090/` in a browser to get smabo-web. The simulator tells the port of smabo-mcu settings (REST) when it connects, so there is nothing to enter.
 
-- スマホの部分も本物の smabo-app で試すときは、smabo_server の代わりに smabo-app のサーバーにつなぎます（iOS シミュレータでも可）。`--no-phone` を付け、スマホの場所を `--host` / `--port` で指定します。
-- ナビゲーションや動作計画を試すときは、smabo-ros をサーバーにつなぎます（`server_url:=ws://localhost:9090`、Docker では `ws://host.docker.internal:9090`）。シミュレータのワールドと同じ地図を渡すと、すぐにナビゲーションできます。smabo-ros は、台車と LD19 があるロボットの構成 `SMABO_ROBOT=mobile`（`mount: dg01d_e`）で起動します。
+- To try the phone part with the real smabo-app, connect to the server in smabo-app instead of smabo_server (the iOS Simulator works too). Add `--no-phone` and give the phone's address with `--host` / `--port`.
+- To try navigation or motion planning, connect smabo-ros to the server (`server_url:=ws://localhost:9090`, or `ws://host.docker.internal:9090` from Docker). Give it the same map as the simulator's world and you can navigate right away. Start smabo-ros with the robot configuration that has the drive base and an LD19, `SMABO_ROBOT=mobile` (`mount: dg01d_e`).
 
 ```bash
 cd ../smabo-ros
@@ -77,190 +75,190 @@ SMABO_ROBOT=mobile SMABO_SERVER_URL=ws://host.docker.internal:9090 \
   SMABO_MAP=/opt/smabo_ws/src/smabo-ros/smabo_navigation/maps/sim_room.yaml docker compose up
 ```
 
-`SMABO_MAP` を付けずに起動した場合は、smabo-ros の操作画面の「Navigation」タブで「Start Navigation」を押すと同じ状態になります。
+If you start it without `SMABO_MAP`, pressing "Start Navigation" in the "Navigation" tab of smabo-ros's control screen gets you to the same state.
 
-ポートは実機と同じ構成です。
+The ports are the same as on the real robot.
 
-| ポート | 中身 | 実機 |
+| Port | Contents | Real robot |
 |---|---|---|
-| 80（`--http-port`） | REST の設定 API（`GET/POST /config`・`POST /mode`・`GET /status`）だけ | マイコンと同じ |
-| 8081（`--phone-port`） | スマホの設定 REST API（`GET/POST /config`） | smabo-app と同じ |
-| 8090（`--view-port`） | シミュレータだけの画面：3D 表示 `/view`、スマホの画面とカメラ `/phone` | なし |
+| 80 (`--http-port`) | Only the REST settings API (`GET/POST /config`, `POST /mode`, `GET /status`) | Same as smabo-mcu |
+| 8081 (`--phone-port`) | The phone's settings REST API (`GET/POST /config`) | Same as smabo-app |
+| 8090 (`--view-port`) | Simulator-only pages: the 3D view `/view`, the phone's screen and camera `/phone` | None |
 
-80 番を開けないとき（Linux で root でない、ほかのプログラムが使っている）は、自動で 8080 にします。どちらの番号になっても `/hello` で知らせるので、smabo-web の設定は要りません。
+If port 80 cannot be opened (not root on Linux, or another program uses it), 8080 is used instead. Either way the number is announced in `/hello`, so smabo-web needs no setting.
 
-### MuJoCo（物理演算と 3D ビューアー）
+### MuJoCo (physics and 3D viewer)
 
 ```bash
 .venv/bin/pip install -e '.[mujoco,webrtc]'
-.venv/bin/mjpython -m smabo_sim --engine mujoco --viewer   # macOS（ビューアーは mjpython が必要）
+.venv/bin/mjpython -m smabo_sim --engine mujoco --viewer   # macOS (the viewer needs mjpython)
 .venv/bin/smabo-sim --engine mujoco --viewer               # Ubuntu / Windows
 ```
 
-- ロボットの見た目は smabo-ros の `smabo_description` のメッシュを使います（隣にチェックアウトしてあれば自動で見つけます。別の場所なら `sim.description` か環境変数 `SMABO_DESCRIPTION`）。見つからないときは単純な形で描きます。
-- 車輪は DC モーターの特性（止まっているときに最大トルク、全開で最高速度）で回り、床との摩擦で進みます。壁を押すと空転して、エンコーダーが数え続けます。
-- キャスターは摩擦のない球、アームは SG90 のトルク上限つきの位置制御サーボです。アームは棚や床に当たると止まります。
-- LiDAR は laser の位置から 360 本の光線を障害物に飛ばします。ビューアーでは、当たった点を赤い点で表示します。
-- マイコンの設定の `sensors`（自分で足した距離センサー）も、位置・向き・`max_range`・`fov_deg` のとおりに測って `/range` で送ります。ドライバーのファイルは要りません（`driver` は空でない名前なら何でもよい）。高さは `z`（m、既定 0.05）で変えられます。
-- ビューアーを閉じるとシミュレータも終了します。
+- The robot is drawn with the meshes of `smabo_description` in smabo-ros (found automatically if it is checked out next to this repository; otherwise set `sim.description` or the environment variable `SMABO_DESCRIPTION`). Without them it is drawn with simple shapes.
+- The wheels turn with the characteristics of a DC motor (maximum torque at standstill, top speed at full duty) and move the robot through friction with the floor. Pushing against a wall makes them spin in place while the encoders keep counting.
+- The caster is a frictionless ball, and the arm uses position-controlled servos with the SG90's torque limit. The arm stops when it hits a shelf or the floor.
+- The LiDAR casts 360 rays from the laser's position to the obstacles. The viewer shows the hit points as red dots.
+- The `sensors` in smabo-mcu settings (distance sensors you add) are measured too, from their place, direction, `max_range` and `fov_deg`, and sent on `/range`. No driver file is needed (`driver` can be any name). `z` (m, default 0.05) sets the height.
+- Closing the viewer also ends the simulator.
 
-### ブラウザで見る（ウィンドウなし）
+### Viewing in a browser (no window)
 
-`--viewer` を付けずに MuJoCo で起動し、ブラウザで `http://localhost:8090/view` を開きます（`http://localhost:8090/` でも同じ）。
+Start MuJoCo without `--viewer` and open `http://localhost:8090/view` in a browser (`http://localhost:8090/` is the same).
 
 ```bash
-.venv/bin/python -m smabo_sim --engine mujoco      # macOS でも mjpython は不要
+.venv/bin/python -m smabo_sim --engine mujoco      # no mjpython needed, even on macOS
 ```
 
-- MuJoCo が画面に出さずに描いた映像を MJPEG で流します。ページを開いている間だけ描画します（複数のブラウザで開いても描画は 1 回分）。
-- ドラッグで回転、Shift＋ドラッグか右ドラッグで移動、ホイールでズームです。上段のボタンでロボットのモデルを切り替えられます（下の「ロードマップごとのモデル」）。「ロボットを追う」「真上」「視点リセット」「LiDAR点」のボタンがあります。視点はページを開いている全員で共有です。
-- 左上にロボットの実際の位置（シミュレータ内の真値）を出します。
-- 別の PC やスマホからは `http://<シミュレータのPCのIP>:8090/view` で見られます。
-- 解像度とフレームレートは `view.width` / `view.height`（既定 960×600）、`view.fps`（既定 15）、画質は `view.jpeg_quality`（既定 80）です。
-- `kinematic` エンジンでは描くものがないので、ページにその旨を表示します。
+- The frames MuJoCo renders off screen are streamed as MJPEG. It renders only while the page is open (several browsers share one render).
+- Drag to rotate, Shift+drag or right-drag to pan, wheel to zoom. The buttons at the top switch the robot model (see "Models for each roadmap step" below). There are also "follow the robot", "top view", "reset view" and "LiDAR points" buttons. The view is shared by everyone with the page open.
+- The robot's true position (in the simulator) is shown at the top left.
+- From another PC or a phone, open `http://<IP of the simulator PC>:8090/view`.
+- Resolution and frame rate are `view.width` / `view.height` (default 960×600) and `view.fps` (default 15); image quality is `view.jpeg_quality` (default 80).
+- The `kinematic` engine has nothing to draw, and the page says so.
 
-### ロードマップごとのモデル
+### Models for each roadmap step
 
-ロボットの構成を、ロードマップの段階に合わせて選べます。起動時は `--model`、起動後は `/view` ページの「モデル」のボタン（または `POST /view/model {"name": "hand"}`）で切り替えます。
+You can choose the robot setup to match the step of the roadmap. Use `--model` at start, or after starting, the "Model" buttons on the `/view` page (or `POST /view/model {"name": "hand"}`).
 
 ```bash
 .venv/bin/python -m smabo_sim --engine mujoco --model hand
 ```
 
-![8 つのモデル](docs/images/models.jpg)
+![The eight models](docs/images/models.jpg)
 
-| モデル | ロードマップ | 構成 | マイコンのモード |
+| Model | Roadmap step | Setup | smabo-mcu modes |
 |---|---|---|---|
-| `phone` | （ベースの前） | スマホだけ（小さなスタンドに立てる） | なし |
-| `base` | app・web・顔・スマホセンサ・音声処理・画像処理・ベースパーツ・mcu | ベース＋スマホ（床に置く） | なし |
-| `hand` | ハンド | ベース＋両手（`left_hand` / `right_hand`）＋ブレッドボード | servos |
-| `neck` | 首振り | パン・チルトの首振り台（`head_pan`・`head_tilt`、MG996R）の上にベース＋ブレッドボード | servos |
-| `mobile` | 移動ロボット | TT モーター台車＋ブレッドボード、エンコーダなし | dc_drive |
-| `encmobile` | エンコーダ付 | 台車＋エンコーダ | encoder_drive |
-| `arm` | ロボットアーム・動作計画 | ベース＋アーム（`arm_joint_1`〜`4`） | servos |
-| `nav`（既定） | ナビゲーション・smabo-ros | 台車＋エンコーダ＋LiDAR | encoder_drive, lidar |
+| `phone` | (before the base) | The phone only (standing on a small stand) | none |
+| `base` | app, web, face, phone sensors, audio processing, image processing, base parts, mcu | Base + phone (on the floor) | none |
+| `hand` | Hand | Base + both hands (`left_hand` / `right_hand`) + breadboard | servos |
+| `neck` | Head rotation | Base + breadboard on the pan-tilt stand (`head_pan` and `head_tilt`, MG996R) | servos |
+| `mobile` | Mobile robot | TT motor drive base + breadboard, no encoders | dc_drive |
+| `encmobile` | With encoders | Drive base + encoders | encoder_drive |
+| `arm` | Robot arm, motion planning | Base + arm (`arm_joint_1` to `4`) | servos |
+| `nav` (default) | Navigation, smabo-ros | Drive base + encoders + LiDAR | encoder_drive, lidar |
 
-- 構成は smabo_description の xacro 引数（`arm` / `hand` / `breadboard` / `mount`）と同じ組み合わせで、関節名と軸も同じです。
-- モデルを選ぶと、`sim.model` とマイコンの `modes` をその構成に合わせ、その構成にあるサーボだけを有効にします（実機でその段階に設定する内容と同じ）。サーバーには新しい config を送り、smabo-web には通知が出ます。
-- 台車のないモデルは床（首振りは台）に固定で、走行の指令では動きません。LiDAR のないモデルは `/scan` を出しません。
-- 切り替えるとロボットはスタート位置に戻り、シミュレーターが送るオドメトリ（`/odom`）も 0 から数え直します。
-- `--viewer` を開いているときは切り替えられません（`--model` で起動し直すか、ブラウザの `/view` を使ってください）。
-- 一覧は `GET /view/models` で取れます。モデルの定義は `smabo_sim/models.py` です。
+- The setups are the same combinations as the xacro arguments of smabo_description (`arm` / `hand` / `breadboard` / `mount`), with the same joint names and axes.
+- Choosing a model sets `sim.model` and smabo-mcu's `modes` to match the setup and enables only the servos it has (the same settings you would make on the real robot at that step). A new config is sent to the server, and smabo-web shows a notice.
+- Models without a drive base are fixed to the floor (head rotation: to its stand) and do not move on driving commands. Models without a LiDAR do not publish `/scan`.
+- Switching puts the robot back at the start position, and the odometry the simulator sends (`/odom`) starts again from 0.
+- You cannot switch while `--viewer` is open (restart with `--model`, or use `/view` in a browser).
+- `GET /view/models` returns the list. The models are defined in `smabo_sim/models.py`.
 
-### 画像処理のターゲット
+### Image processing targets
 
-MuJoCo のワールドには、画像処理の 4 つのモード（aruco / qr / face / color）で見つかるターゲットが、スタート位置の 0.9 m 前に並んでいます。スマホの前面カメラの映像（`/phone` ページ、smabo-web のカメラ表示）で見られます。
+The MuJoCo world has targets for the four image processing modes (aruco / qr / face / color), lined up 0.9 m in front of the start position. You can see them in the phone's front camera video (the `/phone` page, smabo-web's camera view).
 
-| ターゲット | モード | 中身 |
+| Target | Mode | What it is |
 |---|---|---|
-| `face` | face | 絵の顔（OpenCV の Haar で検出される） |
-| `aruco_0` | aruco | ArUco マーカー（DICT_4X4_50、ID 0） |
-| `qr` | qr | 「smabo」と読める QR コード |
-| `red_ball` | color（red） | 赤いボール |
+| `face` | face | A drawn face (detected by OpenCV's Haar cascade) |
+| `aruco_0` | aruco | An ArUco marker (DICT_4X4_50, ID 0) |
+| `qr` | qr | A QR code that reads "smabo" |
+| `red_ball` | color (red) | A red ball |
 
-- 画像処理は smabo-app がスマホの中で行うもので、シミュレータのスマホは再現しません（smabo-web の Vision タブの検出結果は出ません）。
-- `/view` の「ターゲットを揺らす」のボタンで、ターゲットを左右に動かせます。
-- ターゲットは障害物ではありません（LiDAR には映らず、ロボットもすり抜けます）。
-- 位置や揺れ方は `POST /view/targets/<name> {"x": 1.2, "y": 0, "sway": {"on": true, "amplitude": 0.2, "period": 6}}` で変えられます。一覧は `GET /view/targets` です。
-- 別のワールドでは `targets:` に `image`（PNG）か `color`（色の名前か `[r, g, b]`、`shape: sphere | box`）で書きます（`smabo_sim/world.py` の説明を参照）。
-- ArUco・QR・顔の画像は `scripts/make_vision_targets.py` で作り直せます（OpenCV が必要）。sim 自体は PNG を読むだけなので OpenCV は不要です。
-- ターゲットは MuJoCo だけで表示されます（`kinematic` にはカメラがありません）。
+- Image processing is done by smabo-app inside the phone; the simulator's phone does not reproduce it (smabo-web's Vision tab shows no detections).
+- The "sway targets" button on `/view` moves the targets left and right.
+- The targets are not obstacles (the LiDAR does not see them and the robot passes through them).
+- Change their position and sway with `POST /view/targets/<name> {"x": 1.2, "y": 0, "sway": {"on": true, "amplitude": 0.2, "period": 6}}`. `GET /view/targets` lists them.
+- In another world, write them under `targets:` with `image` (PNG) or `color` (a color name or `[r, g, b]`, `shape: sphere | box`) (see the notes in `smabo_sim/world.py`).
+- The ArUco, QR and face images can be regenerated with `scripts/make_vision_targets.py` (needs OpenCV). The sim itself only reads the PNGs and does not need OpenCV.
+- The targets appear only in MuJoCo (`kinematic` has no camera).
 
-### スマホ（smabo-app の部分）
+### The phone (the smabo-app part)
 
-smabo-sim はマイコンだけでなく、前面ホルダーに挿したスマホ（smabo-app）も再現します。smabo-app が自分の中のサーバーにクライアントとしてつながるのと同じく、PC のサーバー（smabo_server）に別のクライアントとしてつながります。
+smabo-sim reproduces not only smabo-mcu but also the phone in the front holder (smabo-app). As smabo-app connects as a client to the server inside it, the simulated phone connects to the server on the PC (smabo_server) as a separate client.
 
 | smabo-app | smabo-sim |
 |---|---|
-| `/robot_face/expression`・`/robot_face/look_at`・`/speech/say` を受けて顔を描く | 同じトピックを受けて、MuJoCo の世界のスマホ画面に顔を描く。表情は名前で選ぶ（`/robot_face/expression` は String、大文字小文字は区別しない）。初期はアプリのテンプレート 8 種、視線の追従・まばたき・吹き出しもアプリと同じ計算 |
-| `/imu/data` を 100 Hz で送る | 同じ形式・同じ相補フィルタで送る。値はスマホの位置にある MuJoCo の加速度・ジャイロセンサー（端末の座標系） |
-| カメラ映像を WebRTC で smabo-web に送る（`/webrtc/preview` → `/webrtc/preview/offer` → `/webrtc/preview/answer`）。外部のプログラムがつながっていて「映像」を外部に送る設定のときは、そちらにも送る（`/webrtc/offer` → `/webrtc/answer`） | 同じ手順で、MuJoCo の前面カメラの映像を送る。smabo-ros の `webrtc_camera_node` が `/camera/image_raw` にする。`http://localhost:8090/phone` でも見られる |
-| `/gps/fix` を位置が変わるたびに送る | 同じ形式（`sensor_msgs/NavSatFix`、frame `gps`）で `phone.gps.rate`（既定 1 Hz）ごとに送る。ワールドの x を東、y を北として、`phone.gps.origin`（既定は東京駅）からの距離を緯度経度に直し、`phone.gps.accuracy`（既定 3 m）ぶんのノイズを加える。`phone.gps.enabled: false` で止まる |
-| `/speech/say` を flutter_tts で読み上げる | ホストの音声合成で読み上げる（macOS は `say`、Linux は `espeak-ng`）。言語は `phone.tts.language`（既定 `ja-JP` → Kyoko）、声と速さは `phone.tts.voice`・`phone.tts.rate`。新しい発話は今の発話を止める（アプリと同じ）。`--mute` か `phone.tts.enabled: false` で吹き出しだけになる |
-| 設定を REST（`GET/POST /config`、ポート 8081）で公開し、番号を `/hello` で、変わったことを `/phone/config` で知らせる | 同じ API・同じ形（smabo-web の Config タブの Phone 欄で編集）。IMU のオン/オフと周期、カメラのオン/オフ、映像を外部に送るか、文字と音声のどちらを外部に送るか、吹き出し、同じ文の読み上げを無視、読み上げのオン/オフ、表情がその場で効く。ウェイクワード・認識言語・顔の自動非表示・画像処理の結果を外部に送るかは値を持つだけ |
-| 表情を REST（`/face/schema`・`/face/expressions`・`/face/preview.png`）で編集できる | 同じ API・同じスキーマ（`smabo_sim/phone/expressions.py`。smabo-app の `test/face_schema.json` と一致することをテストで確認）。大きさ・回転・まぶたの傾き・ハイライトの有無も描く。プレビューは sim の描画で PNG にしたもの。編集した表情は `phone.face.expressions` に入り、`--save` で保存される |
-| ウェイクワードのあと発話をスマホで認識し、文字を `/speech_to_text` で送る。音声を外部に送る設定のときは、録音した 16 kHz の WAV を `/speech/audio` で送る（文字起こしは外部のプログラム） | `/phone` ページか `POST /phone/speech {"text": "..."}` で入力した文を、認識した文字として `/speech_to_text` で送る。`{"listen": true}` でホストのマイクから録音したもの（アプリと同じく無音 1.5 秒で終了、`pip install -e '.[voice]'` が必要）と、`audio/wav` で送った WAV は `/speech/audio` で送る。ウェイクワードの検出は再現しない |
+| Draws the face from `/robot_face/expression`, `/robot_face/look_at` and `/speech/say` | Receives the same topics and draws the face on the phone's screen in the MuJoCo world. Expressions are chosen by name (`/robot_face/expression` is a String, case-insensitive). It starts with the app's 8 templates; gaze tracking, blinking and speech bubbles use the same calculations as the app |
+| Sends `/imu/data` at 100 Hz | Sends the same format with the same complementary filter. The values come from MuJoCo accelerometer and gyro sensors at the phone's position (in the device's frame) |
+| Sends the camera video to smabo-web over WebRTC (`/webrtc/preview` → `/webrtc/preview/offer` → `/webrtc/preview/answer`). While a program outside is connected and "video" is set to be sent outside, it sends there too (`/webrtc/offer` → `/webrtc/answer`) | Sends the MuJoCo front camera's video with the same steps. smabo-ros's `webrtc_camera_node` turns it into `/camera/image_raw`. It can also be seen at `http://localhost:8090/phone` |
+| Sends `/gps/fix` whenever the position changes | Sends the same format (`sensor_msgs/NavSatFix`, frame `gps`) every `phone.gps.rate` (default 1 Hz). With the world's x as east and y as north, the distance from `phone.gps.origin` (default: Tokyo Station) becomes latitude and longitude, plus noise of `phone.gps.accuracy` (default 3 m). `phone.gps.enabled: false` stops it |
+| Reads `/speech/say` aloud with flutter_tts | Reads it aloud with the host's speech synthesis (`say` on macOS, `espeak-ng` on Linux). The language is `phone.tts.language` (default `ja-JP` → Kyoko); voice and speed are `phone.tts.voice` and `phone.tts.rate`. A new utterance stops the current one (same as the app). `--mute` or `phone.tts.enabled: false` leaves only the speech bubble |
+| Serves its settings over REST (`GET/POST /config`, port 8081) telling the port in `/hello` and every change on `/phone/config` | Same API and shape (edit them in the Phone section of smabo-web's Config tab). IMU on/off and rate, camera on/off, whether video goes outside, whether text or audio goes outside, speech bubbles, ignoring repeated sentences, speech on/off and expressions take effect at once. Wake word, recognition language, auto-hiding the face and whether image processing results go outside are only stored |
+| Expressions can be edited over REST (`/face/schema`, `/face/expressions`, `/face/preview.png`) | Same API and schema (`smabo_sim/phone/expressions.py`; a test checks it matches smabo-app's `test/face_schema.json`). It also draws size, rotation, eyelid tilt and highlights. The preview is a PNG rendered by the sim. Edited expressions go into `phone.face.expressions` and are saved with `--save` |
+| After the wake word, recognizes speech on the phone and sends the text on `/speech_to_text`. When set to send audio outside, sends the recorded 16 kHz WAV on `/speech/audio` instead (a program outside transcribes it) | Text entered on the `/phone` page or with `POST /phone/speech {"text": "..."}` is sent as recognized text on `/speech_to_text`. A recording from the host's microphone with `{"listen": true}` (ends after 1.5 s of silence like the app; needs `pip install -e '.[voice]'`) and a WAV posted as `audio/wav` are sent on `/speech/audio`. Wake word detection is not reproduced |
 
-- スマホの位置は CAD に合わせています。本体前面のホルダー（11 mm の溝）に横向きで挿し、画面は前向きです。
-- 前面カメラはスマホの上端にあります。どちら側かは `phone.camera_side`（`robot_left`（既定）か `robot_right`）で指定します。IMU の軸もこれで決まります（z は画面の外向き、y はカメラ側）。
-- カメラの画角は `phone.camera.hfov_deg`（既定 60°）、解像度は `phone.camera.width` と `phone.camera.height` で決まります。
-- 顔は `kinematic` でも動きます（`/phone/screen.png`）。スマホの画面と前面カメラの表示は MuJoCo だけです。
-- 本物の smabo-app も同時につなぐときは `--no-phone` を付けてください。
-- カメラ映像の送信には aiortc が必要です（`pip install -e '.[webrtc]'`）。ないときは送信せず、`/phone` ページでの表示だけになります。送るフレームレートは `phone.camera.fps`（既定 10）です。`phone.camera.stream: false`（設定の「カメラ」）で送信を止められます。外部のプログラムへは `phone.camera.send_video: true`（設定の「映像」）のときだけ送ります。
-- 外部のプログラムへの映像は、**接続が切れたとき**は 1 秒後に、answer が 10 秒返らないとき（受け手の再起動中など）は 10 秒後に、自動で offer し直します。smabo-ros の docker-compose は Docker Desktop の VM↔Mac 直結ネットワーク（`SMABO_ICE_PREFER=192.168.64.0/24`）を優先する設定にしています。
-- smabo-app で編集した表情や画像はスマホの中にしかないので、シミュレータでは初期テンプレートを使います。知らない番号は 1（Normal）になります（アプリと同じ）。
+- The phone's position follows the CAD: it sits sideways in the holder on the front of the body (an 11 mm slot), screen facing forward.
+- The front camera is at the phone's top edge. Which side is set with `phone.camera_side` (`robot_left` (default) or `robot_right`). This also sets the IMU axes (z out of the screen, y toward the camera).
+- The camera's field of view is `phone.camera.hfov_deg` (default 60°); the resolution is `phone.camera.width` and `phone.camera.height`.
+- The face also works with `kinematic` (`/phone/screen.png`). The phone screen and front camera view are MuJoCo only.
+- If you also connect a real smabo-app, add `--no-phone`.
+- Sending camera video needs aiortc (`pip install -e '.[webrtc]'`). Without it nothing is sent, and the video is only shown on the `/phone` page. The frame rate sent is `phone.camera.fps` (default 10). `phone.camera.stream: false` (the "camera" setting) stops sending. Video goes to a program outside only with `phone.camera.send_video: true` (the "video" setting).
+- For the video to a program outside: **when the connection drops**, it offers again after 1 s; when no answer comes for 10 s (for example while the receiver restarts), after 10 s. smabo-ros's docker-compose prefers Docker Desktop's direct VM↔Mac network (`SMABO_ICE_PREFER=192.168.64.0/24`).
+- Expressions and images edited in smabo-app exist only on the phone, so the simulator uses the initial templates. Unknown numbers become 1 (Normal), as in the app.
 
-### おもなオプション
+### Main options
 
-| オプション | 内容 |
+| Option | What it does |
 |---|---|
-| `--host` / `--port` | サーバー（smabo-app、または PC の smabo_server）の場所（既定 `localhost:9090`） |
-| `--config my.json` | マイコンの `config.json` と同じ形式の設定を重ねる。実機の寸法やサーボ設定をそのまま使える |
-| `--save` | REST で変えた設定を `--config` のファイルに書き戻す（マイコンのフラッシュ保存と同じ） |
-| `--world w.yaml` | ワールド（既定は同梱の `smabo_sim/worlds/room.yaml`） |
-| `--http-port` | REST API のポート（既定 80、マイコンと同じ。開けないときは 8080） |
-| `--view-port` | シミュレータだけの画面（`/view`・`/phone`）のポート（既定 8090） |
-| `--engine` | `kinematic`（既定）または `mujoco` |
-| `--model` | ロボットの構成（ロードマップの段階、既定 `nav`）。上の「ロードマップごとのモデル」を参照 |
-| `--viewer` | MuJoCo の 3D ビューアーを開く（`--engine mujoco` が必要）。ブラウザで見るだけなら不要（`/view`） |
-| `--no-phone` | スマホ（顔・IMU・GPS・カメラ・音声）を再現しない |
-| `--mute` | `/speech/say` を読み上げない（吹き出しだけ） |
-| `--seed` | センサーノイズの乱数シード |
+| `--host` / `--port` | Where the server is: smabo-app, or smabo_server on a PC (default `localhost:9090`) |
+| `--config my.json` | Overlays settings in the same format as smabo-mcu's `config.json`, so you can use your real robot's dimensions and servo settings |
+| `--save` | Writes settings changed over REST back to the `--config` file (like smabo-mcu saving to flash) |
+| `--world w.yaml` | The world (default: the bundled `smabo_sim/worlds/room.yaml`) |
+| `--http-port` | Port of the REST API (default 80, same as smabo-mcu; 8080 if it cannot be opened) |
+| `--view-port` | Port of the simulator-only pages (`/view`, `/phone`) (default 8090) |
+| `--engine` | `kinematic` (default) or `mujoco` |
+| `--model` | The robot setup (roadmap step, default `nav`). See "Models for each roadmap step" above |
+| `--viewer` | Opens the MuJoCo 3D viewer (needs `--engine mujoco`). Not needed to view in a browser (`/view`) |
+| `--no-phone` | Does not reproduce the phone (face, IMU, GPS, camera, speech) |
+| `--mute` | Does not read `/speech/say` aloud (speech bubble only) |
+| `--seed` | Random seed for sensor noise |
 
-## 構成
+## Structure
 
-| 層 | ファイル | 役割 |
+| Layer | Files | Role |
 |---|---|---|
-| ファームウェア | `firmware.py`, `robot.py`, `robot_info.py`, `http_api.py`, `link.py` | マイコンの処理を移植したもの。cmd_vel から左右の duty への変換（`dc_drive` の開ループは `dc.min_duty` の床上げ、`encoder_drive` はエンコーダで測った車輪速度による PI 速度制御。0.5 秒で止まるタイムアウトを含む）、サーボの軌道追従と速度制限、`servos.behavior: "random"` のランダム動作（`random_motion.py`、`servos.random_groups` のグループごとに実機と同じ計算で動かす）、モードによる有効・無効、送信周期、REST API（マイコンと同じエンドポイントだけ）、再接続。`/view`・`/phone` は別ポートの `build_sim_app` |
-| エンジン | `engines/` | 実際に起きること。車輪の動き、エンコーダ、LiDAR。差し替え可能 |
-| モデル | `models.py` | ロードマップの段階ごとの構成（どの部品があるか、マイコンのモード、有効なサーボ）。MJCF の組み立てとエンジンがこれを見る |
-| 表示 | `view.py` | ブラウザ用の 3D 表示（`/view`）。MuJoCo の画面外描画を MJPEG で配信し、視点はドラッグで操作 |
-| ワールド | `world.py`, `worlds/*.yaml`, `worlds/targets/*.png` | 壁や障害物の輪郭（LiDAR の光線計算と、Nav2 用地図の書き出しに使う）と、画像処理のターゲット |
+| Firmware | `firmware.py`, `robot.py`, `robot_info.py`, `http_api.py`, `link.py` | A port of smabo-mcu's logic: converting cmd_vel to left/right duty (open loop in `dc_drive` with the `dc.min_duty` floor; in `encoder_drive`, PI speed control on the wheel speeds measured by the encoders; including the 0.5 s stop timeout), servo trajectory following and speed limits, random motion with `servos.behavior: "random"` (`random_motion.py`, moving each group in `servos.random_groups` with the same calculation as the real robot), enabling and disabling by mode, publish rates, the REST API (only smabo-mcu's endpoints), reconnecting. `/view` and `/phone` are `build_sim_app` on a separate port |
+| Engine | `engines/` | What actually happens: wheel motion, encoders, LiDAR. Replaceable |
+| Models | `models.py` | The setup for each roadmap step (which parts there are, smabo-mcu's modes, the enabled servos). The MJCF builder and the engines read it |
+| View | `view.py` | The 3D view for browsers (`/view`). Streams MuJoCo's off-screen rendering as MJPEG; the view is controlled by dragging |
+| World | `world.py`, `worlds/*.yaml`, `worlds/targets/*.png` | Outlines of walls and obstacles (used for LiDAR ray casting and for exporting the Nav2 map) and the image processing targets |
 
-エンジンは `kinematic`（運動学、既定）と `mujoco`（物理演算）の 2 つです。`kinematic` は次のとおりです。
-- 車輪の速度は一次遅れ（`sim.motor_time_constant`）で目標に近づきます。
-- 壁にぶつかると、台車は進まずに車輪だけが回ります。エンコーダは回転を数え続けるので、実機と同じように odom がずれます。
-- LD06 は 360 本の光線をワールドに飛ばし、ノイズを加えて返します。反射がない方向は `null` にします（LD06 ドライバと同じ）。
-- サーボは指令した角度にそのままなります（アームの干渉は扱いません）。
+There are two engines: `kinematic` (kinematics, the default) and `mujoco` (physics). `kinematic` works like this:
+- Wheel speeds approach their targets with a first-order lag (`sim.motor_time_constant`).
+- When the base hits a wall, it does not move but the wheels keep turning. The encoders keep counting, so odom drifts as on the real robot.
+- The LD06 casts 360 rays into the world and returns them with noise. Directions with no return are `null` (same as the LD06 driver).
+- Servos go straight to the commanded angle (arm collisions are not handled).
 
-`mujoco` は `engines/mujoco_model.py`（URDF と同じ寸法・関節で MJCF を組み立てる）と `engines/mujoco_engine.py` です。ほかのエンジンも、`engines/base.py` の `Engine` を実装して `engines/__init__.py` に登録すれば追加できます。
+`mujoco` is `engines/mujoco_model.py` (builds the MJCF with the same dimensions and joints as the URDF) and `engines/mujoco_engine.py`. Other engines can be added by implementing `Engine` in `engines/base.py` and registering it in `engines/__init__.py`.
 
-### マイコンとの違い（意図的なもの）
-- ヘッダーの時刻は、ホストの実時間を使います（マイコンは起動からのミリ秒）。
-- ハードウェア設定（ピン、I2C、Wi-Fi）は保持しますが、効果はありません。変更すると notice を返します。
-- 既定の設定は、すぐ使えるように変えてあります（サーバーは `localhost`、エンコーダ走行と LiDAR を有効）。設定の名前はマイコンと同じ `server.*` です。HTTP ポートはマイコンと同じ 80 ですが、開けない環境では 8080 にします。
-- シミュレータだけの画面（`/view`・`/phone`）は REST とは別のポート（8090）にあります。REST のポートにはマイコンと同じエンドポイントしかありません。
-- 80 番の `/config` にはマイコンの設定だけが入ります。シミュレータの設定（`sim.*`・`view.*`）とスマホの設定（`phone.*`）は出さず、POST されても無視して notice を返します。スマホの設定はスマホ側の REST（8081）で変えます。
+### Differences from smabo-mcu (intentional)
+- Header timestamps use the host's real time (smabo-mcu uses milliseconds since boot).
+- Hardware settings (pins, I2C, Wi-Fi) are kept but have no effect. Changing them returns a notice.
+- The default settings are changed so it works right away (server at `localhost`, encoder driving and LiDAR on). The settings use smabo-mcu's names, `server.*`. The HTTP port is 80 like smabo-mcu, but 8080 where 80 cannot be opened.
+- The simulator-only pages (`/view`, `/phone`) are on a separate port (8090) from REST. The REST port has only smabo-mcu's endpoints.
+- `/config` on port 80 contains only smabo-mcu's settings. The simulator's settings (`sim.*`, `view.*`) and the phone's settings (`phone.*`) are not shown, and if POSTed they are ignored with a notice. Change the phone's settings through the phone's REST API (8081).
 
-## ワールドと地図
+## Worlds and maps
 
-壁・箱・円柱には `height` も書けます（MuJoCo 用。既定は壁 0.5 m、箱 0.4 m、円柱 0.5 m）。
+Walls, boxes and cylinders can also have a `height` (for MuJoCo; defaults: walls 0.5 m, boxes 0.4 m, cylinders 0.5 m).
 
 ```yaml
 name: room
 start: {x: 0.0, y: 0.0, yaw_deg: 0}
 shapes:
-  - {type: room,     x: 0, y: 0, w: 6, h: 5}            # 外壁（中心と大きさ）
-  - {type: box,      x: 2.6, y: 1.2, w: 0.3, h: 0.8}    # 箱（yaw_deg で回転）
-  - {type: wall,     x1: -1, y1: 2.5, x2: -1, y2: 0.9}  # 線分
-  - {type: cylinder, x: 1.0, y: -1.3, r: 0.12}          # 円柱
+  - {type: room,     x: 0, y: 0, w: 6, h: 5}            # outer walls (center and size)
+  - {type: box,      x: 2.6, y: 1.2, w: 0.3, h: 0.8}    # box (rotate with yaw_deg)
+  - {type: wall,     x1: -1, y1: 2.5, x2: -1, y2: 0.9}  # line segment
+  - {type: cylinder, x: 1.0, y: -1.3, r: 0.12}          # cylinder
 ```
 
-座標は `map` フレームです。ワールドを変えたら、同じワールドから Nav2 用の地図を書き出し直してください。
+Coordinates are in the `map` frame. When you change a world, export the Nav2 map again from the same world.
 
 ```bash
 smabo-sim export-map smabo_sim/worlds/room.yaml -o ../smabo-ros/smabo_navigation/maps/sim_room
 ```
 
-## テスト
+## Tests
 
 ```bash
 .venv/bin/pytest
-.venv/bin/ruff check .       # 書き方の検査（決まりは ruff.toml）
-.venv/bin/mypy smabo_sim     # 型の検査（設定は pyproject.toml）
+.venv/bin/ruff check .       # lint (rules in ruff.toml)
+.venv/bin/mypy smabo_sim     # type check (settings in pyproject.toml)
 ```
 
-## バージョンと互換性
+## Versions and compatibility
 
-ほかの smabo リポジトリとは、プロトコル番号が同じものどうしで組み合わせます。版の番号がそろっている必要はありません。決まりは
-[smabo-protocol の README](https://github.com/smabo-smartphone-robot/smabo-protocol#バージョンと互換性) にあります。
+Combine smabo repositories that speak the same protocol number; their version numbers need not match. The rule is in
+[smabo-protocol's README](https://github.com/smabo-smartphone-robot/smabo-protocol#versions-and-compatibility).
